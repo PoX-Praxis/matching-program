@@ -292,10 +292,10 @@ def test_t461_screen3_shows_the_question_as_read(xs):
 # ── 462 版・置き場所・render_digest ────────────────────────────────────────────────────────
 def test_t462_version_placement_and_render_digest(monkeypatch):
     monkeypatch.setenv("POX_EXPLANATION_DIGEST_KEY", KEY)
-    assert X.RENDER_VERSION == "v0.8"                                                # 指示書74 で v0.8（問いの型は v0.7 のまま）
+    assert X.RENDER_VERSION == "v0.9"                                                # 指示書74 で v0.8・指示書85 で v0.9（問いの型は v0.7 のまま）
     card, names = _open_card()
     h = X.render(card, "viewer", names)
-    assert 'data-render="v0.8"' in h
+    assert 'data-render="v0.9"' in h
     blk = _purpose_block(h, "viewer.purpose.p1")
     basis = blk[blk.index('<details class="ex-basis">'):]
     head = blk[:blk.index('<details class="ex-basis">')]

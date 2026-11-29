@@ -232,12 +232,13 @@ def test_t406_allowlist_only(xs, monkeypatch):
         assert not S.enabled_for("me", "c_full", db_path=appmod.DB) and not S.enabled_for("me", "c_z", db_path=appmod.DB), bad
     monkeypatch.setenv("POX_EXPLANATION", "on")
     assert _card("me", "c_z")["status"] == "ok"
-    assert _card("c_z", "c_full") == {"status": "none"}                    # on でもデータの無い組は出さない（準備中と出さない）
+    # on でもデータの無い組は出さない（準備中と出さない）。指示書85 §2-8: on のときはプレビューに戻す印を付ける
+    assert _card("c_z", "c_full") == {"status": "none", "preview": True}
     # 形の違う向きは保存されないので、誰にも出ない
     doc = _pair_doc()
     doc["cards"][0]["card"]["purposes"] = [{"ref": "viewer.purpose.p1"}]
     r = _load(doc)
-    assert r["saved"] == 0 and r["dropped"] == 2 and _card("me", "c_full") == {"status": "none"}
+    assert r["saved"] == 0 and r["dropped"] == 2 and _card("me", "c_full") == {"status": "none", "preview": True}
 
 
 # ── 407 §7-12・§2-2: 一覧は 0 件・1 件・多件（10 件ずつ・並びは中立）。説明の無い相手は出さない ─────────────────

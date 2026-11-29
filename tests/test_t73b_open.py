@@ -151,7 +151,7 @@ def test_t487_measure_counts_open_separately():
 # ── 488 版・合意の記録・表示 ────────────────────────────────────────────────────────────
 def test_t488_versions_agreement_and_display(monkeypatch):
     monkeypatch.setenv("POX_EXPLANATION_DIGEST_KEY", "k" * 40)
-    assert X.SCHEMA_VERSION == "expl-v0.7" and X.RENDER_VERSION == "v0.8"                          # レンダラは上げない
+    assert X.SCHEMA_VERSION == "expl-v0.7" and X.RENDER_VERSION == "v0.9"                          # レンダラは上げない
     assert G.PROMPT1_VERSION == "expl-p1-v0.4" and G.PROMPT2_VERSION == "expl-p2-v0.3"
     text = open(os.path.join(ROOT, "docs", "prompts", "explanation_p1_v0.4.txt"), encoding="utf-8").read()
     assert hashlib.sha256(text.encode("utf-8")).hexdigest() == G.PROMPT1_SHA == \

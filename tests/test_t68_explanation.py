@@ -196,8 +196,10 @@ def test_t393_no_upper_badge_no_numbers_and_footer():
 def test_t394_resonance_labelled_not_complement():
     card, names = _case("2_resonance")
     t = _text(X.render(card, "viewer", names))
-    assert "［同じ関心でつながれる（補完ではない）］← 関心が同じ" in t
-    assert "［足りない役割を補える］← その役割を担ってきた（経験）" in t           # 逆の向き（R1）
+    # 指示書85 §2-3: 関係の名前は対ごと。共鳴の目的 → 同じ関心の組み合わせ（印は付けない）
+    assert "［同じ関心の組み合わせ］" in t and "（補完ではない）" not in t
+    assert "［役割に関わる組み合わせ］" in t and "〔力になれることの記述〕" in t     # 逆の向き（補完・力になれることの欄）
+    assert "に、こう書いています" in t and "申告" not in t
 
 
 # ── 395 同じ相手を 2 人の見る人から見て、説明が違う（§5-1 の 5）─────────────────────────────────────

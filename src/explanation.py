@@ -39,6 +39,21 @@ RELATIONS = {
     "R3": ("必要な資源を提供できる", "その資源を持っている"),
     "R4": ("同じ関心でつながれる（補完ではない）", "関心が同じ"),
 }
+# 関係の名前（指示書85 §2-3・仕様 §18-3）。要素の対ごとに、上から順に決める（目的ごとに一つに丸めない）:
+#   目的の種類が共鳴 → interest／種類が資源 → resource／種類が経験・申告・能力 → role／決まらない → 名前を出さない
+#   （その対は check() で「組を出さない」。その対を根拠にした ① も出さない）。カードの relation（R1〜R4）は記録のまま変えない
+RELATION_NAMES = {"interest": "同じ関心の組み合わせ", "resource": "資源に関わる組み合わせ", "role": "役割に関わる組み合わせ"}
+RELATION_NAMES_VERSION = "relname-v1"
+# 種類（経験・申告・資源・能力）は欄で決める（2026-11-21。説明の流れの部品の BASIS と同じ対応）
+KIND_OF_FIELD = {"offer": "申告", "state.持っているもの": "資源", "state.できること_型": "能力", "state.経験": "経験"}
+# 種類の印（指示書85 §2-2）。根拠の行にだけ出す（関係の名前には付けない）。役割の組（経験・申告・能力）だけ。
+# 共鳴の目的の対と資源の対には付けない。「申告」の語は使わない。語は KAORU が画面写しで見て決める（報告85 の対応表）
+KIND_MARKS = {"経験": "経験の記述", "申告": "力になれることの記述", "能力": "現状の記述"}
+# 根拠の行の欄の名前（プロフィールの見出しと同じ）。指示書85 §2-1：裏付けの事実は「〔欄の名前〕に、こう書いています」＋原文
+FIELD_NAMES = {"offer": "力になれること", "interest": "関心", "state.持っているもの": "持っているもの",
+               "state.できること_型": "できること（型）", "state.縛られているもの": "縛られているもの", "state.未分類": "未分類",
+               "state.経験": "そう考えるに至った経験", "state.なぜ": "その根にある捉え方", "state.背景": "背景"}
+EVIDENCE_TEXT = "{who}の「{field}」に、こう書いています："
 # R1・R2 の述語（仕様 §12-4 の 10 を §14 v0.6・rel-v0.4 で改める。指示書72・報告72 の確認 2026-11-16）
 # R1（経験）: 過去の経験を表す文末。願望（〜したい）・思い（〜と思いました）・変化（〜ようになりました）・
 #   続いていた状態（〜ていた・〜ていました）・関係の無い過去（〜だった・〜でした・〜かった）は通さない
@@ -63,10 +78,11 @@ MEANING_END = ("になれる可能性があります。", "に関われる可能
 # ── 表示の文（指示書71・仕様 v0.5、指示書73・仕様 v0.7 の追記）。すべて決まった型で、LLM は使わない ───────────
 # v0.4 の「見つかりません」の文は v0.5 で、v0.5 の「つながった後に確かめられること」は v0.7 で使わなくなった。
 # 保存済みの表示（画面2・承認時）は HTML の文字列のまま読むので、古い文の定数は要らない（描き直さない）。
-RENDER_VERSION = "v0.8"
+RENDER_VERSION = "v0.9"                                          # 指示書85：根拠の行・関係の名前・v4 の人の呼び方
 FOOTER_TEXT = ("AI による説明です。並び順は近さの順ではありません。説明は、選ばれた理由ではなく、"
                "二人の公開の文から読み取った、つながる意味です。機械の確かめは正しさを保証しません。")
 SUMMARY_MEANING = "{list}に、つながる意味があります。"           # 要旨（v0.7 §15-2）。つながる意味がある目的だけ
+NEED_HEAD = "{n}が求めている相手"                                 # 目的の欄が無い人（v4）の側の呼び方（指示書85 §2-4。「目的1」を使わない）
 STATE_TEXT = {                                                   # 目的ごとの状態の 1 行（v0.7 §15-1。数値・割合は出さない）
     "all": "この目的の要素のすべてに、つながる意味があります。",
     "part": "この目的の要素の一部に、つながる意味があります。",
@@ -84,6 +100,7 @@ MAIN_OPEN, MAIN_CLOSE = "<!--ex:main-->", "<!--/ex:main-->"
 REV_OPEN, REV_CLOSE = "<!--ex:rev:{kind}-->", "<!--/ex:rev-->"   # kind: p＝相手に目的がある／s＝求めている相手（v4）
 SIDE_HEAD_REV = {"p": "{t}（受けた人）の目的から見た、{v}", "s": "{t}（受けた人）が求めている相手から見た、{v}"}
 SIDE_HEAD_MAIN = "{v}（申請した人）の目的から見た、{t}"
+SIDE_HEAD_MAIN_NEED = "{v}（申請した人）が求めている相手から見た、{t}"      # 申請した人が v4（指示書85 §2-4）
 DELETED_TEXT = "本文は削除されました"
 SUPPLEMENT_BUTTON = '<button type="button" class="ex-supp-btn">補足する ›</button>'
 HIDDEN_STATUSES = ("pending",)
@@ -123,6 +140,57 @@ def _side_parts(ref):
 
 def _purpose_key(purpose_ref):
     return purpose_ref.split(".", 2)[2]                 # "viewer.purpose.p1" → "p1"
+
+
+def _field_key(ref):
+    """参照 → 欄の名前の鍵（offer・interest・state.持っているもの など）。"""
+    side, kind, rest = _side_parts(ref)
+    return kind if kind in ("offer", "interest") else f"{kind}.{rest}"
+
+
+def offer_kind(offer_ref):
+    """相手の文の種類（経験・申告・資源・能力）。欄で決まる（2026-11-21）。決まらなければ None。"""
+    return KIND_OF_FIELD.get(_field_key(offer_ref))
+
+
+def relation_group(purpose_kind, element):
+    """関係の名前の鍵（指示書85 §2-3）。上から順に：共鳴の目的 → interest／資源 → resource／経験・申告・能力 → role／
+    決まらない → None（名前を出さない）。"""
+    if purpose_kind == "共鳴":
+        return "interest"
+    k = offer_kind(element["offer_ref"])
+    if k == "資源":
+        return "resource"
+    if k in ("経験", "申告", "能力"):
+        return "role"
+    return None
+
+
+def kind_mark(purpose_kind, element):
+    """種類の印（指示書85 §2-2）：役割の組（経験・申告・能力）だけ。共鳴の目的・資源・決まらない対には付けない。"""
+    if relation_group(purpose_kind, element) != "role":
+        return None
+    return KIND_MARKS.get(offer_kind(element["offer_ref"]))
+
+
+# 否定の句の見分け（指示書85 §2-7）。今ある機械の否定の検出（照合の表 v0.3.2-dev §1 の関門「否定」。説明の流れの部品が
+# 「外すもの」を決めるのと同じ）を、説明の流れの入口（src/explain_service.py）が入れる。入っていなければ見分けない（並べたまま）
+NEGATION_CHECK = None
+_NEG_CACHE = {}
+
+
+def negated_phrase(text):
+    """求めの句が否定の句か（指示書85 §2-7）。新しい判断は足さない。検出が無い・使えないときは False。"""
+    f = NEGATION_CHECK
+    if f is None:
+        return False
+    t = str(text or "")
+    if t not in _NEG_CACHE:
+        try:
+            _NEG_CACHE[t] = bool(f(t))
+        except Exception:  # noqa: BLE001
+            _NEG_CACHE[t] = False
+    return _NEG_CACHE[t]
 
 
 def _belongs(need_ref, purpose_ref):
@@ -203,6 +271,8 @@ def check(card, names=()):
                         why.append("引用が原文に無い")
                     if CONTACT.search(q):
                         why.append("句に連絡先・URL がある")
+                if relation_group(p["kind"], e) is None:     # 関係の名前が決まらない対（指示書85 §2-3 の 4）
+                    why.append("関係の名前が決まらない（種類が欄から決まらない）")
                 if e["relation"] not in RELATIONS:
                     why.append("ラベルが R1〜R4 に無い")
                 elif e["relation"] == "R1" and not pipe and not R1_PRED.search(e["offer_quote"]):
@@ -218,6 +288,10 @@ def check(card, names=()):
                        and u["need_ref"] in src and u["need_quote"] in src[u["need_ref"]]]
             if len(unknown) != len(p["unknown"]):
                 problems.append(f"{tag}: 分からないことの一部を出さない（引用・目的・句の長さ）")
+            neg = [u for u in unknown if negated_phrase(u["need_quote"])]
+            if neg:                                     # 否定の句は「文からは分からないこと」に並べない（指示書85 §2-7）
+                problems.append(f"{tag}: 否定の句を分からないことに出さない（{len(neg)}）")
+                unknown = [u for u in unknown if u not in neg]
             missing = [m for m in p["missing_must"] if _belongs(m, p["ref"])]
             if len(missing) != len(p["missing_must"]):
                 problems.append(f"{tag}: 欠けている要素の一部を出さない（ほかの目的の要素）")
@@ -361,28 +435,40 @@ def _ordered(purposes):
     return sorted(purposes, key=lambda x: (_rank(x), x["order"]))
 
 
+def _purpose_head(p, n, has_purposes):
+    """目的の見出し。目的の欄が無い人（v4）は、見る人でも相手でも「〇〇が求めている相手『…』」（指示書85 §2-4。目的1 と呼ばない）。"""
+    if not has_purposes:
+        return f'{NEED_HEAD.format(n=n)}『{_e(p["title"])}』'
+    return f'{n}の目的{p["number"]}「{_e(p["title"])}」'
+
+
+def _evidence_html(e, o, src, purpose_kind):
+    """根拠の行（指示書85 §2-1・§2-2）：「〔欄の名前〕に、こう書いています」＋原文。種類の印はこの行にだけ付ける。"""
+    field = FIELD_NAMES.get(_field_key(e["offer_ref"]), _ref_label(e["offer_ref"]))
+    mark = kind_mark(purpose_kind, e)
+    return (f'<div class="ex-ev">{EVIDENCE_TEXT.format(who=o, field=_e(field))}{_quote(e["offer_quote"], e["offer_ref"], src)}'
+            + (f'<span class="ex-mark">〔{_e(mark)}〕</span>' if mark else "") + "</div>")
+
+
 def _purpose_html(p, n, o, src, reverse, has_purposes=True, ask=None):
     state = _purpose_state(p)
     if state is None:
         return ""
-    if reverse and not has_purposes:                    # 相手が v4（目的が無い）: 求めている相手の文を見出しにする（仕様 §4-6）
-        head = f'<h4 class="ex-ph">■ {n}が求めている相手『{_e(p["title"])}』について</h4>'
-    else:
-        head = f'<h4 class="ex-ph">■ {n}の目的{p["number"]}「{_e(p["title"])}」について</h4>'
+    head = f'<h4 class="ex-ph">■ {_purpose_head(p, n, has_purposes)}について</h4>'
     body, basis = [], []
     if p["status"] in SHOWN_STATUSES:
         marks = f'<sup class="ex-cite">{",".join(str(c + 1) for c in p["meaning"]["cites"])}</sup>'
         body.append(f'<p class="ex-meaning">{_sym(p["meaning"]["text"], n, o)}{marks}</p>')
         rows = []
         for i, e in sorted(enumerate(p["elements"]), key=lambda x: (not x[1]["must"], x[0])):   # 欠かせない要素を先に
-            name, basis_text = RELATIONS[e["relation"]]
+            group = relation_group(p["kind"], e)                  # check() を通った対は必ず決まっている
             kind = "欠かせない要素" if e["must"] else "あれば嬉しい要素"
             rows.append(
-                f'<li class="ex-el" data-rel="{e["relation"]}"><div class="ex-k">{"●" if e["must"] else "○"} '
+                f'<li class="ex-el" data-rel="{group}"><div class="ex-k">{"●" if e["must"] else "○"} '
                 f'{kind}（{_e(_elem_key(e["need_ref"]))}）<sup class="ex-cite">{i + 1}</sup></div>'
                 f'<div class="ex-pair">{n}：{_quote(e["need_quote"], e["need_ref"], src)}</div>'
-                f'<div class="ex-pair">{o}：{_quote(e["offer_quote"], e["offer_ref"], src)}</div>'
-                f'<div class="ex-rel">［{_e(name)}］← {_e(basis_text)}</div></li>')
+                + _evidence_html(e, o, src, p["kind"])
+                + f'<div class="ex-rel">［{_e(RELATION_NAMES[group])}］</div></li>')
         basis.append(f'<div class="ex-sub">── {BASIS_HEAD} ──</div><ul class="ex-els">' + "".join(rows) + "</ul>")
     body.append(f'<p class="ex-state">{STATE_TEXT[state]}</p>')
     items = _fact_items(p, o, src)
@@ -399,13 +485,25 @@ def _purpose_html(p, n, o, src, reverse, has_purposes=True, ask=None):
             f'data-number="{int(p["number"])}">{head}{"".join(body)}</div>')
 
 
-def _summary_html(purposes):
+def _summary_html(purposes, has_purposes=True):
     """要旨（v0.7 §15-2）: 見る人の目的のうち、つながる意味がある目的（all・part）だけを書く 1 行。
-    「分からない」の目的・出さない目的・逆の向きは入れない。書く目的が無ければ要旨を出さない。"""
-    meaning = [f'目的{p["number"]}' for p in _ordered(purposes) if _purpose_state(p) in ("all", "part")]
+    「分からない」の目的・出さない目的・逆の向きは入れない。書く目的が無ければ要旨を出さない。
+    目的の欄が無い人（v4）は「〇〇が求めている相手に、…」（指示書85 §2-4）。"""
+    meaning = [p for p in _ordered(purposes) if _purpose_state(p) in ("all", "part")]
     if not meaning:
         return ""
-    return f'<p class="ex-summary">{V}の{SUMMARY_MEANING.format(list="・".join(meaning))}</p>'
+    if not has_purposes:
+        return f'<p class="ex-summary">{SUMMARY_MEANING.format(list=NEED_HEAD.format(n=V))}</p>'
+    names = "・".join("目的" + str(p["number"]) for p in meaning)
+    return f'<p class="ex-summary">{V}の{SUMMARY_MEANING.format(list=names)}</p>'
+
+
+def viewer_has_purposes(card):
+    """見る人に目的の欄があるか（目的の欄が無い人＝v4 なら False。指示書85 §2-4）。流れのカードは as-of で見る
+    （目的の欄が無い人の as-of は necessity が None）。それ以外（取り込み分）は、目的の欄があるとみなす（前のまま）。"""
+    if not is_pipeline(card):
+        return True
+    return ((card.get("as_of") or {}).get("viewer") or {}).get("necessity") is not None
 
 
 def render_symbolic(card, names=()):
@@ -420,7 +518,8 @@ def render_symbolic(card, names=()):
     src = {c["ref"]: c["text"] for c in checked["citations"]}
     # 本体の向き（見る人の目的の側）と逆の向き（⑥）を印で囲む。画面3 は、保存したこの HTML を印で切り分けて並べ直す
     # （v0.8 §16-4。文は保存したものをそのまま使う）。印は HTML の注記なので、画面には出ない
-    parts = [MAIN_OPEN, _summary_html(checked["purposes"])]      # 先頭の 1 行（要旨。v0.5 §1）
+    vhp = viewer_has_purposes(checked)                           # 見る人が v4 なら「目的1」と呼ばない（指示書85 §2-4）
+    parts = [MAIN_OPEN, _summary_html(checked["purposes"], vhp)]  # 先頭の 1 行（要旨。v0.5 §1）
     if checked["status"] == "stale" and checked.get("stale"):
         changed = "・".join(_ref_label(r) for r in checked["stale"]["changed_refs"]) or "—"
         parts.append(f'<p class="ex-stale">承認時の説明（{_e(checked["stale"]["approved_at"])}）。'
@@ -429,7 +528,7 @@ def render_symbolic(card, names=()):
     # 問いはカード 1 枚に 1 つまで（v0.7 §15-4）
     ask_ref, ask_quote = _ask_target(checked["purposes"], src)
     for p in _ordered(checked["purposes"]):
-        parts.append(_purpose_html(p, V, T, src, reverse=False, ask=ask_quote if p["ref"] == ask_ref else None))
+        parts.append(_purpose_html(p, V, T, src, reverse=False, has_purposes=vhp, ask=ask_quote if p["ref"] == ask_ref else None))
     parts.append(MAIN_CLOSE)
     rev = [h for h in (_purpose_html(p, T, V, src, reverse=True, has_purposes=checked["target_has_purposes"])
                        for p in _ordered(checked["reverse_purposes"])) if h]
@@ -560,7 +659,10 @@ def side_layout(symbolic_html, first="rev"):
             side_rev += f'<p class="ex-summary">{T}の{SUMMARY_MEANING.format(list="・".join(f"目的{n}" for n in nums))}</p>'
         side_rev += "".join(rev) + "</div>"
     if main or pre:
-        side_main = (f'<div class="ex-side ex-side-main"><div class="ex-side-h">{SIDE_HEAD_MAIN.format(t=T, v=V)}</div>'
+        # 申請した人が v4（目的の欄が無い）なら「〇〇（申請した人）が求めている相手から見た」（指示書85 §2-4）
+        need_main = bool(main) and all(f"■ {V}が求めている相手『" in n for n in main)
+        side_main = (f'<div class="ex-side ex-side-main"><div class="ex-side-h">'
+                     f'{(SIDE_HEAD_MAIN_NEED if need_main else SIDE_HEAD_MAIN).format(t=T, v=V)}</div>'
                      + "".join(pre + main) + "</div>")
     sides = [side_rev, side_main] if first == "rev" else [side_main, side_rev]
     return "".join([opening] + sides + tail) + "</section>"
@@ -659,10 +761,7 @@ def short_form(card, names=()):
             if p["status"] not in SHOWN_STATUSES:
                 continue
             first = next((x for x in re.split(r"(?<=。)", p["meaning"]["text"]) if x.strip()), "")
-            if reverse and not checked["target_has_purposes"]:
-                head = f"{n}が求めている相手『{_e(p['title'])}』"
-            else:
-                head = f"{n}の目的{p['number']}「{_e(p['title'])}」"
+            head = _purpose_head(p, n, checked["target_has_purposes"] if reverse else viewer_has_purposes(checked))
             out.append({"head": head, "meaning": _sym(first, n, o), "reverse": reverse})
         return out
     # 見る人の目的の説明を先に。無ければ、相手の目的 × 見る人の文（逆の向き）の説明を出す

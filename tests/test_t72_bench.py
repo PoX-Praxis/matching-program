@@ -185,7 +185,7 @@ def test_t502_r2_predicate():
 def test_t503_versions_and_spec():
     assert X.RELATION_RULE_VERSION == "rel-v0.4" and G.FixedBackend().model == "fixed-rule-v3"
     assert G.versions(G.FixedBackend())["rel"] == "rel-v0.4"
-    assert X.SCHEMA_VERSION == "expl-v0.7" and X.RENDER_VERSION == "v0.8"                        # スキーマ・レンダラは上げない
+    assert X.SCHEMA_VERSION == "expl-v0.7" and X.RENDER_VERSION == "v0.9"                        # スキーマ・レンダラは上げない
     rel = X.schema()["properties"]["relation_rule_version"]
     assert rel == {"enum": ["rel-v0.3", "rel-v0.4"]}                                                # v0.3 で作ったカードも読める
     fx = json.load(open(os.path.join(ROOT, "tests", "fixtures", "explanation_v0_4.json"), encoding="utf-8"))

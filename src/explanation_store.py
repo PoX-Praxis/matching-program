@@ -513,6 +513,19 @@ def save_offer_render(applicant, recipient, symbolic_html, viewer_html, card_dig
     return rid
 
 
+def render_counts(pairs, db_path="pox.db"):
+    """組（frozenset の集合）ごとの、保存した申請・承認の表示の数（状態ごと）。数だけ（運営の口 status。指示書85 §2-3：
+    関係の名前を変えると pair_digest が変わるので、承認の記録が無いことを確かめる）。"""
+    out = {"pending": 0, "approved": 0, "other": 0}
+    with _connect(db_path) as con:
+        for pair in pairs:
+            a, b = sorted(pair)
+            for (st,) in con.execute("SELECT status FROM explanation_renders WHERE (from_subject=%s AND to_subject=%s) "
+                                     "OR (from_subject=%s AND to_subject=%s)", (a, b, b, a)).fetchall():
+                out[st if st in ("pending", "approved") else "other"] += 1
+    return out
+
+
 def pending_render(applicant, recipient, db_path="pox.db"):
     with _connect(db_path) as con:
         r = con.execute(f"SELECT {', '.join(_RENDER_COLS)} FROM explanation_renders "

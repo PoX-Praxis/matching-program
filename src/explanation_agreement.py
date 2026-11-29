@@ -20,7 +20,7 @@ import explanation as X
 import explanation_store as S
 
 EVENT_TYPE = "explanation.agreed"
-CANON_VERSION = "a1"
+CANON_VERSION = "a1.1"                 # 指示書85：組ごとに、画面の関係の名前（relation_name）を入れた（a1 は R1〜R4 だけ）
 HASH_KIND_EXPLANATION = "explanation"
 
 
@@ -72,12 +72,14 @@ def a1_object(card, applicant, recipient, necessity_c4=None, bindings=None):
                           "offer_ref": f"{o_kind}.{o_rest}",
                           "offer_text_h": _hmac(src.get(e["offer_ref"], "")),
                           "offer_quote_h": _hmac(e["offer_quote"]),
-                          "relation": e["relation"]})
+                          "relation": e["relation"],
+                          "relation_name": X.RELATION_NAMES.get(X.relation_group(p.get("kind"), e))})
         pairs.sort(key=lambda x: (x["need_element"], x["offer_ref"], x["offer_quote_h"]))
         b = (bindings or {}).get(pid) or {}
         purposes.append({"purpose_id": b.get("purpose_id") or pid,
                          "necessity_c4": b.get("necessity_c4") or (necessity_c4 or {}).get(pid), "pairs": pairs})
-    return {"canon_version": CANON_VERSION, "relation_rule_version": card.get("relation_rule_version", X.RELATION_RULE_VERSION),
+    return {"canon_version": CANON_VERSION, "relation_names_version": X.RELATION_NAMES_VERSION,
+            "relation_rule_version": card.get("relation_rule_version", X.RELATION_RULE_VERSION),
             "need_subject": applicant, "offer_subject": recipient, "purposes": purposes}
 
 

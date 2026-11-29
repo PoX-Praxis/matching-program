@@ -57,7 +57,7 @@ def test_t423_agreed_only_when_both_confirmed(xs):
     assert p["connection_ref"] == conn["event_hash"] and ev[0]["actor"] == "c_full"
     assert "explanation" not in json.dumps(conn["payload"], ensure_ascii=False)  # 接続のイベントは変えない
     assert [a["by"] for a in p["assents"]] == ["me", "c_full"] and all(a["render_digest"] for a in p["assents"])
-    assert p["supplemented"] is True and p["canon_version"] == "a1" and p["direction"] == {"need": "me", "offer": "c_full"}
+    assert p["supplemented"] is True and p["canon_version"] == "a1.1" and p["direction"] == {"need": "me", "offer": "c_full"}
     assert len(p["pair_digest"]) == 64 and len(p["digest_key_id"]) == 8 and len(p["generation_digest"]) == 64
     assert "generator" not in p and "model" not in json.dumps(p)
     card = json.loads(S.render_by_id(S.approved_render("me", "c_full", db_path=appmod.DB)["id"], db_path=appmod.DB)["card_json"])

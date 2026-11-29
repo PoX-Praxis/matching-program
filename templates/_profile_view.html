@@ -216,17 +216,25 @@ window.PoXProfileView = (function(){
     return head + '<p class="pv-freetext">' + esc(free) + '</p>';
   }
 
-  /* 現状（背骨）＋転回点（縛られているもの）。v4・v5 で同じ。 */
-  function stateBlock(pv){
+  /* 空の欄は行ごと出さない（「—」を出さない。指示書85 §2-6。v4 の人だけ） */
+  function itemIf(label, val){
+    return String(val || "").trim() ? item(label, val) : "";
+  }
+
+  /* 現状（背骨）＋転回点（縛られているもの）。v4・v5 で同じ。skipEmpty（v4）のときは空の行を出さない */
+  function stateBlock(pv, skipEmpty){
     var h = "";
+    var rows = "";
+    if (!skipEmpty || splitHolds(pv.state_have).length)
+      rows += '<div class="pv-item"><div class="pv-lb">持っているもの</div>' + holds(pv.state_have) + '</div>';
+    rows += skipEmpty ? itemIf("繰り返し現れる固有の型", pv.state_can_type) : item("繰り返し現れる固有の型", pv.state_can_type);
+    rows += skipEmpty ? itemIf("その他", pv.state_unsorted) : item("その他", pv.state_unsorted);
     // 現状（背骨）。縛られているものは転回点へ抜くので含めない
-    h += '<h2 class="pv-h">現状<span class="en">STATE</span></h2>';
-    h += '<p class="pv-blkcap">いま手にしているもの。</p>';
-    h += '<div class="pv-spine">';
-    h += '<div class="pv-item"><div class="pv-lb">持っているもの</div>' + holds(pv.state_have) + '</div>';
-    h += item("繰り返し現れる固有の型", pv.state_can_type);
-    h += item("その他", pv.state_unsorted);
-    h += '</div>';
+    if (rows) {
+      h += '<h2 class="pv-h">現状<span class="en">STATE</span></h2>';
+      h += '<p class="pv-blkcap">いま手にしているもの。</p>';
+      h += '<div class="pv-spine">' + rows + '</div>';
+    }
 
     // 転回点（縛られているもの）。空なら丸ごと出さない
     var constraint = (pv.state_bound || "").trim();
@@ -241,26 +249,32 @@ window.PoXProfileView = (function(){
   function bodyV4(pv, mode){
     var h = "";
 
-    // 背景（冒頭・小）。無ければ headline にフォールバック
+    // 背景（冒頭・小）。無ければ headline にフォールバック。どちらも無ければ出さない（指示書85 §2-6）
     var bg = pv.background || pv.headline || "";
-    h += '<p class="pv-cap">背景</p><p class="pv-lead">' + esc(bg || "—") + '</p>';
+    if (String(bg).trim()) h += '<p class="pv-cap">背景</p><p class="pv-lead">' + esc(bg) + '</p>';
 
-    // 意志
-    h += '<h2 class="pv-h">意志<span class="en">WILL</span></h2>';
-    h += '<p class="pv-blkcap">どこへ向かい、なぜそう考えるに至ったか。</p>';
-    h += item("いま目指していること", pv.will_where || pv.pursuing);
-    h += item("その根にある捉え方", pv.will_why);
-    h += item("そう考えるに至った経験", pv.will_origin);
+    // 意志（空の行は出さない。すべて空なら見出しも出さない）
+    var will = itemIf("いま目指していること", pv.will_where || pv.pursuing)
+      + itemIf("その根にある捉え方", pv.will_why) + itemIf("そう考えるに至った経験", pv.will_origin);
+    if (will) {
+      h += '<h2 class="pv-h">意志<span class="en">WILL</span></h2>';
+      h += '<p class="pv-blkcap">どこへ向かい、なぜそう考えるに至ったか。</p>' + will;
+    }
 
-    h += stateBlock(pv);
+    h += stateBlock(pv, true);
 
-    // 足りないもの
-    h += '<h2 class="pv-h">足りないもの<span class="en">GAP</span></h2>';
-    h += '<p class="pv-blkcap">次に踏む一歩と、そのために必要な相手。</p>';
-    h += '<div class="pv-item"><div class="pv-lb">次の一歩</div>' + steps(pv.trajectory) + '</div>';
-    var seeking = (pv.seeking && pv.seeking !== "未取得") ? pv.seeking : "";
-    h += '<div class="pv-item"><div class="pv-lb">求めている<span class="by">本人の言葉</span></div>'
-      + '<p class="pv-body">' + esc(seeking || "—") + '</p></div>';
+    // 足りないもの（空の行は出さない）
+    var gap = "";
+    if (pv.trajectory && pv.trajectory.length)
+      gap += '<div class="pv-item"><div class="pv-lb">次の一歩</div>' + steps(pv.trajectory) + '</div>';
+    var seeking = (pv.seeking && pv.seeking !== "未取得") ? String(pv.seeking).trim() : "";
+    if (seeking)
+      gap += '<div class="pv-item"><div class="pv-lb">求めている<span class="by">本人の言葉</span></div>'
+        + '<p class="pv-body">' + esc(seeking) + '</p></div>';
+    if (gap) {
+      h += '<h2 class="pv-h">足りないもの<span class="en">GAP</span></h2>';
+      h += '<p class="pv-blkcap">次に踏む一歩と、そのために必要な相手。</p>' + gap;
+    }
 
     // 必要としている相手（必要像）スロット。owner/public とも同位置に置き、
     // 中身は renderNecessity() が入れる（本文=公開／根拠=本人のみ）。

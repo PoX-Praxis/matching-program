@@ -1,0 +1,55 @@
+# 説明の生成の版 explain-v08（指示書86）。explain-v07 との違いは、選ぶ段のプロンプト（v0.4：① の強さを、選んだ組の二つの引用の
+# 弱いほうに合わせる・決まり 6〜12）だけ。ラベルの語を消すスイッチは入のまま。本番の既定ではない（既定は explain-v07）。
+# POX_EXPLAIN_VERSION=explain-v08 で選ぶ。以下は explain-v07 の説明：
+# 説明の生成の版 explain-v07（指示書83）。explain-v06 との違いは、選ぶ段のプロンプト（v0.3）と、ラベルの語を消すスイッチ（入）だけ。
+# 指示書84 で本番の既定（POX_EXPLAIN_VERSION が無いとき）。explain-v06・p81 は POX_EXPLAIN_VERSION で選ぶ。
+# 以下は explain-v06 の説明（指示書81 追補3）：
+# KAORU×PA の 5 回目（ラベル）・6 回目（選ぶ・まとめる）と同じ条件：vLLM v0.33.0・条件 B（接頭辞の使い回しなし・同時 1・
+# VLLM_BATCH_INVARIANT=1）・温度 0・seed 0・reasoning_effort medium・候補 A・B・C の両方向・ラベル v0.3・選ぶ段 v0.1。
+# 後段（番号を消す・禁止の語・呼び方と句点・安全の確かめ）は追補1 のもの。81 の版（p81）は config/explain_runtime.toml に残す。
+
+[version]
+id = "explain-v08"
+
+[model]
+name = "gpt-oss-120b"
+repo = "openai/gpt-oss-120b"                            # 公式の重み（MXFP4 の専門家・BF16 のほか）
+revision = "b5c939de8f754692c1647ca79fbf85e8c1e70f8a"
+
+[engine]
+name = "vllm"
+version = "0.33.0"
+image = "vllm/vllm-openai:v0.33.0@sha256:d825baf9ce4b1b6bfc5ecc7b79880c7e6748c65a72d697ce3d47607aafa84c6e"
+port = 8080                 # 公開する口（鍵を確かめる中継）。vLLM は入れ物の中の 127.0.0.1:8000
+batch_invariant = true      # VLLM_BATCH_INVARIANT=1
+prefix_caching = false      # --no-enable-prefix-caching
+max_num_seqs = 1            # 同時 1
+max_model_len = 40960
+gpu_memory_utilization = 0.90
+
+[generation]
+temperature = 0
+top_p = 1
+seed = 0
+reasoning_effort = "medium"
+max_tokens = 30000
+ctx_size = 40960
+parallel = 1
+
+[prompts]
+label_sha256 = "02ec1ca8362431e8caafd0dd59c62e461e532e53ec5632f4d16beb268c7e9f6e"    # prompt_label_v0.3
+select_sha256 = "7b66356e35643cd8a1363e992b2f42c7345d25f5f7d02fa49f3e194a1fc46f18"   # prompt_select_v0.4（指示書86。v0.3 ＋ ① の強さの決まり 6〜12・例）
+
+[pipeline]
+cells = "ABC"               # 候補 A・B・C（両方向）
+bound_for_no_purpose = false
+strip_label_words = true      # ① からラベルの語を機械で消す（#233）。explain-v07 では入
+
+[hf_jobs]
+# ここは版の鍵に入らない（ジョブの起こし方と費用の歯止めだけ。指示書84 §1-3）
+flavor = "h200"                    # H200 だけ（空かなければ取り消す。ほかの GPU には替えない）
+price_per_hour = 5.0               # 費用の見積もり（Jobs の料金表）
+timeout = "3h"                     # Jobs の上限（作った時から数えても、割り当て待ち 2 時間＋動く 55 分が入るように）
+schedule_timeout_seconds = 7200    # 割り当て待ち（RUNNING になるまで）の上限 2 時間。超えたら取り消して止める
+ready_timeout_seconds = 1500       # 動き出してから、口が返事をするまでの上限 25 分
+max_run_seconds = 3300             # 動き出してから 55 分で、ジョブの中で vLLM を止める（#232。本番の側が止まっても効く）

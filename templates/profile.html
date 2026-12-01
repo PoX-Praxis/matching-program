@@ -177,6 +177,7 @@ async function loadExplanation() {
     if (!r.ok) return false;
     const d = await r.json();
     if (d.status === "off") return false;
+    if (d.status === "none" && d.preview) return false;   // on で、まだ作っていない組はプレビューに戻す（指示書85 §2-8）
     if (d.status !== "ok" && d.status !== "approved") { $("explainBox").style.display = "none"; return true; }
     $("explainWho").textContent = d.status === "approved"
       ? `承認の時に二人が見た説明です（${d.approved_at}）${d.stale ? "。いまのプロフィールとは違うところがあります" : ""}`

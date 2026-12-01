@@ -89,6 +89,21 @@ def _split_example(c):
     return [(c, txt.endswith(EX_MARK) or txt.startswith(EX_HEAD))]
 
 
+def negated(text):
+    """句が否定の句か：表 v0.3.2-dev §1 の関門「否定」に当たる節があるか（部品の「外すもの」と同じ検出。節は v0.3.1-dev §8-0 で切る）。
+    指示書85 §2-7：「文からは分からないこと」に否定の句を並べないために、表示の側（src/explanation.py）が使う。"""
+    with ver(SPLIT_V):
+        cls = [c for c in MT.split_clauses(str(text or "")) if c.toks]
+    for c in cls:
+        for part, _is_ex in _split_example(c):
+            if not part.toks:
+                continue
+            with ver(GATE_V):
+                if "否定" in MT.gate_hits(part):
+                    return True
+    return False
+
+
 def build_atoms(F, META):
     """F（欄の名前 → 文。一人目が先）から部品を作る。部品の id は「欄の名前#その欄の中の番号」。"""
     atoms = []

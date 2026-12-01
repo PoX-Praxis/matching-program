@@ -40,6 +40,14 @@ import explain_queue as Q  # noqa: E402
 import explanation as X  # noqa: E402
 import explanation_store as S  # noqa: E402
 
+def _negated(text):
+    """否定の句の見分け（指示書85 §2-7）。説明の流れの部品と同じ検出（照合の表 §1 の関門「否定」）を、表示の側に渡す。"""
+    from explain_pipeline import atoms as AT
+    return AT.negated(text)
+
+
+X.NEGATION_CHECK = _negated
+
 BACKENDS = ("hf_jobs", "local_http")
 BACKEND_ENV = "POX_EXPLAIN_BACKEND"
 ENDPOINT_ENV, ENDPOINT_KEY_ENV = "POX_EXPLAIN_ENDPOINT", "POX_EXPLAIN_ENDPOINT_KEY"

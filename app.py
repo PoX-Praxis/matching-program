@@ -2908,6 +2908,7 @@ def ops_explanations_status():
     return jsonify({"backend": _xsv.backend() or "off", "queue": _xq.counts(db_path=DB),
                     "last_batch": _xq.last_batch_started(_xsv.backend() or "", db_path=DB),
                     "jobs": _xsv.jobs_status(db_path=DB),
+                    "renders": _xs.render_counts(_xs.allowlist(DB), db_path=DB),
                     "verify": {k: v for k, v in _explain_last_verify.items()}}), 200
 
 
@@ -3210,7 +3211,8 @@ def explanation_card_route():
         return jsonify({"status": "none"}), 200
     view = _explanation_view(me, other)
     if not view:
-        return jsonify({"status": "none"}), 200
+        # on（全員）のとき、まだ作っていない組はプレビュー（今と同じ表示）に戻す（指示書85 §2-8）。allowlist は前のまま
+        return jsonify({"status": "none", **({"preview": True} if _xs.mode() == "on" else {})}), 200
     return jsonify({"status": "ok", "html": view["html"], "card_digest": view["card"]["output_digest"],
                     "target_name": view["names"]["target"], "meaning_purposes": _meaning_purpose_ids(me, view["card"])}), 200
 
@@ -3226,7 +3228,8 @@ def _meaning_purpose_ids(me, card):
         inp = _explain_input(me) or {}
         ids = [p.get("purpose_id") for p in inp.get("purposes") or []]
         out = []
-        for p in kept.get("purposes") or []:
+        # explained → open の順（同じ段の中はプロフィールの順。指示書85 §2-5・追補1 §3-4）
+        for p in sorted(kept.get("purposes") or [], key=lambda x: (X_explanation._rank(x), x.get("order", 0))):
             m = re.fullmatch(r"viewer\.purpose\.p([0-9]+)", p.get("ref") or "")
             if m and p.get("status") in X_explanation.SHOWN_STATUSES and p.get("meaning") and 0 < int(m.group(1)) <= len(ids):
                 pid = ids[int(m.group(1)) - 1]

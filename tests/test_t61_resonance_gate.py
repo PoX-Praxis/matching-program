@@ -418,7 +418,7 @@ def test_t266_profile_shows_why():
     pv = build_profile_view(_seeker_from_v4_row(row))
     assert pv["will_why"] == "構造がつながりを阻むべきではない。"
     tpl = open(os.path.join(ROOT, "templates", "_profile_view.html"), encoding="utf-8").read()
-    assert 'item("その根にある捉え方", pv.will_why)' in tpl
+    assert 'item("その根にある捉え方", pv.will_why)' in tpl or 'itemIf("その根にある捉え方", pv.will_why)' in tpl   # 指示書85: 空の行は出さない
 
 
 def test_t267_register_prompts_are_revision3():

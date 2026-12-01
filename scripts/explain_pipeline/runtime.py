@@ -20,7 +20,8 @@ PATH = os.path.join(_ROOT, "config", "explain_runtime.toml")             # p81
 VERSION_ENV = "POX_EXPLAIN_VERSION"
 DEFAULT_VERSION = "explain-v07"                                          # 本番の既定（指示書84。explain-v06・p81 は残す）
 VERSIONS = {"explain-v06": os.path.join(_ROOT, "config", "explain_v06.toml"), "p81": PATH,
-            "explain-v07": os.path.join(_ROOT, "config", "explain_v07.toml")}           # 指示書83（選ぶ段 v0.3）・指示書84 で既定
+            "explain-v07": os.path.join(_ROOT, "config", "explain_v07.toml"),           # 指示書83（選ぶ段 v0.3）・指示書84 で既定
+            "explain-v08": os.path.join(_ROOT, "config", "explain_v08.toml")}           # 指示書86（選ぶ段 v0.4。既定ではない）
 PLACEMENT_ENV = {"n_gpu_layers": "POX_EXPLAIN_N_GPU_LAYERS", "n_cpu_moe": "POX_EXPLAIN_N_CPU_MOE"}
 CELLS_ENV = "EXPLAIN_CELLS"
 BOUND_ENV = "EXPLAIN_BOUND_FOR_NO_PURPOSE"      # 目的の欄が無い人の縛りの目的（指示書81 追補1 §3-3。既定は切る）

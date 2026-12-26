@@ -5,9 +5,14 @@
 - 選ぶ・まとめるの段は、組の中ではいまのまま（ラベルの後に A_need、その後に B_need）
 - 本番の既定は DEFAULTS（向きも組も 1 つずつ）。指示書80 §2（報告 80）：vLLM v0.33.0 では、二つの向きを同時に送ると
   出力が変わった（4 組すべて）。だから同時に送る形（direction_parallel・pair_concurrency>1）は使わない。比べるためだけに残す
-- 記録（records）には数・時刻・番号だけを入れる。文（プロンプト・出力・部品の文）は outputs にだけ入れる"""
+- 記録（records）には数・時刻・番号だけを入れる。文（プロンプト・出力・部品の文）は outputs にだけ入れる
+- ラベル v0.4（指示書90 順3【B】・label_batch を渡したとき）：向きごとに、小分け（1 回 10 組まで）を順に送る。
+  一つの小分けでも JSON が崩れる・上限で止まる・候補が欠ける／重なるときは、その向きを失敗として止め、その向きの答えは使わない
+  （選ぶ段も送らない）。区分けに合わないラベルは unclear に下げて数える。答えは C 番号に戻し、v0.3 と同じ形で確かめに渡す"""
+import json
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from . import atoms as AT
@@ -42,6 +47,12 @@ def _req_record(stage, pid, r, origin, err=None):
             "timings": {k: tm[k] for k in TIMING_KEYS if k in tm} or None}
 
 
+def tokens(rr):
+    """1 回の答えの入力・出力のトークン数（usage。無ければ llama.cpp の timings）。分からなければ 0。"""
+    tm = rr.get("timings") or {}
+    return int(rr.get("prompt_tokens") or tm.get("prompt_n") or 0), int(rr.get("completion_tokens") or tm.get("predicted_n") or 0)
+
+
 def _call(endpoint, stage, pid, prompt, max_tokens, origin, clock):
     t = clock()
     try:
@@ -52,11 +63,12 @@ def _call(endpoint, stage, pid, prompt, max_tokens, origin, clock):
 
 
 def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, origin=0.0, clock=time.time, cells=("A", "B", "C"),
-             label_sha=None, select_sha=None, bound_for_no_purpose=False, strip_label_words=False, guards=None):
+             label_sha=None, select_sha=None, bound_for_no_purpose=False, strip_label_words=False, guards=None, label_batch=None):
     """1 組。spec: {"id", "a", "b", "people": {"A": {"name", "tag"}, "B": …}, "names": [表示名…]}。
     bound_for_no_purpose: 目的の欄が無い人の縛りの目的を足す（指示書81 追補1 §3-3。既定は切る）。
     strip_label_words: ① からラベルの語を機械で消してから確かめる（2026-11-26。既定は切る）。
     guards: 取り違えを止める確かめの規則の版（指示書89。None なら当てない）。C4 はラベルの段の後、C1〜C4 はカードに当てる。
+    label_batch: ラベル v0.4 の小分け {"size", "seed"}（指示書90。None ならラベル v0.3 を向きごとに 1 回）。
     返り値: (outputs, record)。outputs には文、record には数と時刻だけ（確かめの中身の語は outputs["guards"] にだけ）。"""
     if guards and guards != GD.GUARD_VERSION:
         raise ValueError("知らない確かめの版")
@@ -73,23 +85,38 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
         F, META = FL.pair_fields(spec["a"], spec["b"])
         atoms = AT.build_atoms(F, META)
         bf = tuple(w for w in ("A", "B") if bound_for_no_purpose and not any(p["field"] for p in AT.purposes_of(F, META, w)))
-        lp, cands, info = PR.label_prompts(atoms, cells, bf)
+        if label_batch:
+            lp, cands, info = PR.label_batches(atoms, cells, bf, int(label_batch["size"]), int(label_batch["seed"]))
+        else:
+            lp, cands, info = PR.label_prompts(atoms, cells, bf)
         return F, META, atoms, lp, cands, info, bf
 
     F, META, atoms, lp, cands, info, bound_for = machine("prep", prep)
     rec["counts"].update({"atoms": len(atoms), "cands": {pid: info[pid]["cells"] for pid in LABEL_IDS}})
     out = {"label": {}, "select": {}, "cards": {}}
+    failed = set()
     # ラベルの段
-    if direction_parallel:
+    if label_batch:
+        rec["counts"]["label_batches"] = {}
+        for pid in LABEL_IDS:
+            out["label"][pid], rec["counts"]["label_batches"][pid] = _label_batched(endpoint, lp[pid], cands, atoms, max_tokens, origin,
+                                                                                 clock, rec, out)
+            if not rec["counts"]["label_batches"][pid]["ok"]:
+                failed.add(pid)
+        rec["counts"]["label_tokens"] = {k: sum(b[k] for b in rec["counts"]["label_batches"].values())
+                                         for k in ("prompt_tokens", "completion_tokens", "atom_lines")}
+        rec["counts"]["label_tokens"]["atoms_unique"] = len({i for pid in LABEL_IDS for b in lp[pid] for i in b["atoms"]})
+    elif direction_parallel:
         with ThreadPoolExecutor(max_workers=len(LABEL_IDS)) as ex:
             futs = {pid: ex.submit(_call, endpoint, "label", pid, lp[pid], max_tokens, origin, clock) for pid in LABEL_IDS}
             got = {pid: futs[pid].result() for pid in LABEL_IDS}
     else:
         got = {pid: _call(endpoint, "label", pid, lp[pid], max_tokens, origin, clock) for pid in LABEL_IDS}
-    for pid in LABEL_IDS:
-        r, rr = got[pid]
-        out["label"][pid] = {"text": r.get("text"), "reasoning": r.get("reasoning")}
-        rec["requests"].append(rr)
+    if not label_batch:
+        for pid in LABEL_IDS:
+            r, rr = got[pid]
+            out["label"][pid] = {"text": r.get("text"), "reasoning": r.get("reasoning")}
+            rec["requests"].append(rr)
     A = {a["id"]: a for a in atoms}
 
     gcount = GD.new_counts() if guards else None
@@ -107,7 +134,10 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     rec["counts"]["labels"] = _count(v["final"] for v in all_labels.values())
     rec["counts"]["select_pairs"] = {pid: sum(1 for p in pairs.values() if p["prompt"] == pid) for pid in SELECT_IDS}
     # 選ぶ・まとめるの段（組の中では順に）
-    for pid in SELECT_IDS:
+    for pid, _need, _offer, ldir in PR.SELECT_DIRS:
+        if ldir in failed:                                                 # ラベルの段が失敗した向きは、選ぶ段も送らない（指示書90）
+            out["select"][pid] = {"text": None, "reasoning": None, "skipped": "label_failed"}
+            continue
         r, rr = _call(endpoint, "select", pid, sp[pid], max_tokens, origin, clock)
         out["select"][pid] = {"text": r.get("text"), "reasoning": r.get("reasoning")}
         rec["requests"].append(rr)
@@ -138,6 +168,77 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     rec["counts"]["bound_for"] = list(bound_for)
     rec["t_end"] = round(clock() - origin, 3)
     return out, rec
+
+
+def read_batch(r, batch, cands):
+    """小分けの答えを読む（指示書90 順3【B】の 4・6・7）。返り値: (失敗の理由 か None, C 番号に戻したラベル, 数)。
+    失敗：推論先の誤り（error）・上限で止まった（length）・JSON が読めない（json）・候補が欠けた（missing）・重なった（duplicate）。
+    区分けに合わないラベル（一覧にあるが、その区分けの一覧に無い）は unclear に下げて demoted、一覧に無い語は invalid と数える。"""
+    from . import checks as CKM
+    c = {"unknown": 0, "demoted": 0, "invalid": 0, "model": Counter(), "model_by_cell": {}}
+    if r.get("text") is None:
+        return "error", [], c
+    if r.get("finish_reason") == "length":
+        return "length", [], c
+    d = CKM.parse(r.get("text"))
+    labs = d.get("labels") if isinstance(d, dict) else None
+    if not isinstance(labs, list):
+        return "json", [], c
+    want = dict(batch["items"])
+    seen = Counter(str(x.get("pair")) for x in labs if isinstance(x, dict))
+    c["unknown"] = sum(n for q, n in seen.items() if q not in want)
+    if any(seen[q] == 0 for q in want):
+        return "missing", [], c
+    if any(seen[q] > 1 for q in want):
+        return "duplicate", [], c
+    out = []
+    for x in labs:
+        if not isinstance(x, dict) or str(x.get("pair")) not in want:
+            continue
+        cid = want[str(x["pair"])]
+        cell, link = cands[cid]["cell"], str(x.get("link") or "")
+        c["model"][link] += 1
+        c["model_by_cell"].setdefault(cell, Counter())[link] += 1
+        lab = {**x, "pair": cid}
+        if link not in PR.CELL_LINKS[cell]:
+            lab["link"], lab["link_model"] = "unclear", link
+            c["invalid" if link not in PR.LINKS_V04 else "demoted"] += 1
+        out.append(lab)
+    return None, out, c
+
+
+def _label_batched(endpoint, batches, cands, atoms, max_tokens, origin, clock, rec, out):
+    """1 つの向きの小分けを順に送る。一つでも失敗したら、残りを送らずに止め、その向きの答えは使わない（text は None）。
+    返り値: (outputs の向きの欄, 記録の向きの数)。小分けごとの答えの文は out["label"][小分けの番号] に入れる。"""
+    st = {"batches": len(batches), "sent": 0, "ok": True, "fail": None, "candidates": sum(len(b["items"]) for b in batches),
+          "prompt_tokens": 0, "completion_tokens": 0, "atom_lines": sum(len(b["atoms"]) for b in batches),
+          "atoms_unique": len({i for b in batches for i in b["atoms"]}), "unknown": 0, "demoted": 0, "invalid": 0,
+          "model": Counter(), "model_by_cell": {}}
+    merged = []
+    for b in batches:
+        r, rr = _call(endpoint, "label", b["id"], b["prompt"], max_tokens, origin, clock)
+        rr["batch"] = {"dir": b["dir"], "items": len(b["items"]), "atoms": len(b["atoms"])}
+        rec["requests"].append(rr)
+        out["label"][b["id"]] = {"text": r.get("text"), "reasoning": r.get("reasoning")}
+        st["sent"] += 1
+        tin, tout = tokens(rr)
+        st["prompt_tokens"] += tin
+        st["completion_tokens"] += tout
+        why, labs, c = read_batch(r, b, cands)
+        st["unknown"] += c["unknown"]
+        if why:
+            st.update(ok=False, fail={"batch": b["id"], "reason": why})
+            break
+        merged += labs
+        for k in ("demoted", "invalid"):
+            st[k] += c[k]
+        st["model"].update(c["model"])
+        for cell, cnt in c["model_by_cell"].items():
+            st["model_by_cell"].setdefault(cell, Counter()).update(cnt)
+    st["model"] = dict(sorted(st["model"].items()))
+    st["model_by_cell"] = {k: dict(sorted(v.items())) for k, v in sorted(st["model_by_cell"].items())}
+    text = json.dumps({"labels": merged}, ensure_ascii=False) if st["ok"] else None
+    return {"text": text, "reasoning": None, "batched": True}, st
 
 
 def _count(it):

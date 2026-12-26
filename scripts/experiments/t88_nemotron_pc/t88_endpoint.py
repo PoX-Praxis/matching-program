@@ -18,7 +18,8 @@ class NemotronEndpoint(EP.LocalHttp):
                          stream=False, engine="llamacpp")
         self.cfg, self.schemas, self.calls = cfg, schemas, []
         sel = cfg["prompts"]["select_sha256"]
-        self.heads = {"label": PR.template(PR.LABEL_FILE, cfg["prompts"]["label_sha256"]).split("@@")[0],
+        lab = cfg["prompts"]["label_sha256"]
+        self.heads = {"label": PR.template(PR.label_file(lab), lab).split("@@")[0],                 # ラベル v0.3・v0.4（指示書90）
                       "select": PR.template(PR.select_file(sel), sel).split("@@")[0]}
 
     def stage_of(self, prompt):

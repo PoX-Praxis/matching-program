@@ -28,7 +28,7 @@ def load_env(path=ENV_FILE):
     return out
 
 
-VERSIONS = ("explain-v07", "explain-v08")      # 選べる版（指示書89 順4）。既定は config.toml の [experiment] version（explain-v07）
+VERSIONS = ("explain-v07", "explain-v08", "explain-v09")   # 選べる版（指示書89 順4・指示書90）。既定は config.toml の [experiment] version（explain-v07）
 
 
 def pick_version(cfg, env, argv=None):
@@ -42,7 +42,7 @@ def pick_version(cfg, env, argv=None):
 
 
 def load_config(env=None, version=None):
-    """実験の設定。プロンプト・候補・スイッチ・確かめは、選んだ版の設定（config/explain_v07.toml・explain_v08.toml）から読む
+    """実験の設定。プロンプト・候補・スイッチ・確かめ・小分けは、選んだ版の設定（config/explain_v07〜v09.toml）から読む
     （本番と同じ値。PC の環境変数では変えない）。変えるのはモデルとエンジンだけ。"""
     env = load_env() if env is None else env
     with open(CONFIG, "rb") as f:
@@ -58,12 +58,23 @@ def load_config(env=None, version=None):
     cfg["experiment"]["version"] = ver
     cfg["prompts"] = {"label_sha256": base["prompts"]["label_sha256"], "select_sha256": base["prompts"]["select_sha256"]}
     cfg["pipeline"] = {"cells": base["pipeline"]["cells"], "strip_label_words": RT.strip_label_words(base),
-                       "bound_for_no_purpose": RT.bound_for_no_purpose(base), "guards": RT.guards(base)}
+                       "bound_for_no_purpose": RT.bound_for_no_purpose(base), "guards": RT.guards(base),
+                       "label_batch": RT.label_batch(base)}
     return cfg
 
 
+def fictional(cfg):
+    """この版の回で流す架空の組の設定（config.toml の [fictional]・[fictional_v09] のうち、versions にこの版がある方）。無ければ {}。"""
+    ver = cfg["experiment"]["version"]
+    for key in sorted(k for k in cfg if k.startswith("fictional")):
+        if ver in (cfg[key].get("versions") or []):
+            return cfg[key]
+    return {}
+
+
 def out_dir(cfg):
-    """出力のフォルダ（版ごと）。1 回目（explain-v07）は local/t88/out/、2 回目（explain-v08）は local/t88/out_v08/。"""
+    """出力のフォルダ（版ごと）。1 回目（explain-v07）は local/t88/out/、2 回目（explain-v08）は local/t88/out_v08/、
+    3 回目（explain-v09）は local/t88/out_v09/。"""
     return os.path.join(LOCAL, cfg["outputs"][cfg["experiment"]["version"]])
 
 
@@ -85,11 +96,14 @@ def sha256_file(path):
 
 def schemas(cfg):
     """出力の形の縛り（JSON スキーマ）と、その sha256（ファイルのバイトの sha256）。"""
+    pipeline_path()
+    from explain_pipeline import prompts as PR
     out = {}
     for stage in ("label", "select"):
-        path = os.path.join(HERE, cfg["grammar"][stage])
+        key = "label_v04" if stage == "label" and PR.is_batched(cfg["prompts"]["label_sha256"]) else stage   # ラベル v0.4 は形が違う
+        path = os.path.join(HERE, cfg["grammar"][key])
         raw = open(path, "rb").read()
-        out[stage] = {"schema": json.loads(raw.decode("utf-8")), "sha256": hashlib.sha256(raw).hexdigest(), "file": cfg["grammar"][stage]}
+        out[stage] = {"schema": json.loads(raw.decode("utf-8")), "sha256": hashlib.sha256(raw).hexdigest(), "file": cfg["grammar"][key]}
     return out
 
 

@@ -136,9 +136,7 @@ def startup_check():
     try:
         cfg = runtime()
         from explain_pipeline import prompts as PR
-        if cfg["prompts"]["label_sha256"] != PR.LABEL_SHA256:
-            raise ValueError("設定のラベルの段のプロンプトの sha256 が docs/prompts/ と違う")
-        PR.template(PR.LABEL_FILE, PR.LABEL_SHA256)
+        PR.template(PR.label_file(cfg["prompts"]["label_sha256"]), cfg["prompts"]["label_sha256"])   # v0.3・v0.4（指示書90）
         PR.template(PR.select_file(cfg["prompts"]["select_sha256"]), cfg["prompts"]["select_sha256"])
     except Exception as e:  # noqa: BLE001
         raise SystemExit(f"[FATAL] {BACKEND_ENV}={b} ですが、説明の生成の設定が読めません（{type(e).__name__}: {e}）。")
@@ -231,10 +229,13 @@ def make_pair(a, b, ctx, ep, cfg):
     out, rec = RN.run_pair(spec, ep, direction_parallel=False, max_tokens=int(cfg["generation"]["max_tokens"]), origin=t0,
                            clock=time.time, cells=RT.cells(cfg), label_sha=cfg["prompts"]["label_sha256"],
                            select_sha=cfg["prompts"]["select_sha256"], bound_for_no_purpose=RT.bound_for_no_purpose(cfg),
-                           strip_label_words=RT.strip_label_words(cfg), guards=RT.guards(cfg))
+                           strip_label_words=RT.strip_label_words(cfg), guards=RT.guards(cfg), label_batch=RT.label_batch(cfg))
     errors = [q["error"] for q in rec["requests"] if q["error"]]
     if errors:
         return {"status": "pending", "reason": errors[0]}          # 推論先に届かない・切れた：予定に残す
+    bad = [p for p, st in (rec["counts"].get("label_batches") or {}).items() if not st["ok"]]
+    if bad:                                                       # ラベル v0.4 の小分けが崩れた向きがある（指示書90）：作らない
+        return {"status": "failed", "reason": "label_batch"}
     for q in rec["requests"]:                                     # JSON の部分と考える部分のトークン（時間を測った後に数える）
         src = out["label" if q["stage"] == "label" else "select"][q["id"]]
         for key, part in (("content_tokens", "text"), ("reasoning_tokens_counted", "reasoning")):
@@ -625,6 +626,8 @@ def replay(a, b, ctx, expected, outputs, source_sha256=None, store_it=False, db_
     from explain_pipeline import runner as RN
     from explain_pipeline import runtime as RT
     cfg = cfg or runtime()
+    if RT.label_batch(cfg):                                       # 保存した出力を流す口は、ラベル v0.3 の版だけ（指示書90）
+        return {"same": False, "diffs": [{"kind": "版", "why": "小分けの版は比べて入れられない"}], "stored": False}
     label_out = {k: outputs["label"][k] for k in ("N_by_O", "O_by_N")}
     got, _ = drawn(a, b, ctx, cfg, label_out)
     if got is None:
@@ -643,7 +646,7 @@ def replay(a, b, ctx, expected, outputs, source_sha256=None, store_it=False, db_
     res_out, rec = RN.run_pair(spec, ep, max_tokens=int(cfg["generation"]["max_tokens"]), cells=RT.cells(cfg),
                                label_sha=cfg["prompts"]["label_sha256"], select_sha=cfg["prompts"]["select_sha256"],
                                bound_for_no_purpose=RT.bound_for_no_purpose(cfg),
-                           strip_label_words=RT.strip_label_words(cfg), guards=RT.guards(cfg))
+                           strip_label_words=RT.strip_label_words(cfg), guards=RT.guards(cfg), label_batch=RT.label_batch(cfg))
     if ep.i != 4:
         out.update(same=False, diffs=[{"kind": "出力の数", "used": ep.i}])
         return out

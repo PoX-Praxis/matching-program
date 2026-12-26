@@ -21,7 +21,8 @@ VERSION_ENV = "POX_EXPLAIN_VERSION"
 DEFAULT_VERSION = "explain-v07"                                          # 本番の既定（指示書84。explain-v06・p81 は残す）
 VERSIONS = {"explain-v06": os.path.join(_ROOT, "config", "explain_v06.toml"), "p81": PATH,
             "explain-v07": os.path.join(_ROOT, "config", "explain_v07.toml"),           # 指示書83（選ぶ段 v0.3）・指示書84 で既定
-            "explain-v08": os.path.join(_ROOT, "config", "explain_v08.toml")}           # 指示書86（選ぶ段 v0.4。既定ではない）
+            "explain-v08": os.path.join(_ROOT, "config", "explain_v08.toml"),           # 指示書86（選ぶ段 v0.4。既定ではない）
+            "explain-v09": os.path.join(_ROOT, "config", "explain_v09.toml")}           # 指示書90（ラベル v0.4・小分け。既定ではない）
 PLACEMENT_ENV = {"n_gpu_layers": "POX_EXPLAIN_N_GPU_LAYERS", "n_cpu_moe": "POX_EXPLAIN_N_CPU_MOE"}
 CELLS_ENV = "EXPLAIN_CELLS"
 BOUND_ENV = "EXPLAIN_BOUND_FOR_NO_PURPOSE"      # 目的の欄が無い人の縛りの目的（指示書81 追補1 §3-3。既定は切る）
@@ -79,8 +80,21 @@ def load(path=None, env=None, version=None):
                                             else bool(cfg["pipeline"].get("strip_label_words", False)))
     if int(cfg["generation"]["parallel"]) != 1:
         raise ValueError("同時の数は 1（報告80）")
+    label_batch(cfg)                                                    # ラベルのプロンプトと小分けの設定が合うか（合わなければ ValueError）
     cfg["_path_sha256"] = file_sha256(path)
     return cfg
+
+
+def label_batch(cfg):
+    """ラベル v0.4 の小分けの設定 {"size", "seed"}（指示書90。`[pipeline] label_batch_size`・`label_seed`）。無ければ None（v0.3）。
+    ラベル v0.4 は小分けがあるときだけ、小分けはラベル v0.4 のときだけ使える（合わなければ ValueError）。"""
+    from . import prompts as PR
+    p = cfg["pipeline"]
+    n = int(p.get("label_batch_size") or 0)
+    batched = PR.is_batched(cfg["prompts"]["label_sha256"])
+    if bool(n) != batched:
+        raise ValueError("ラベルの段のプロンプトと小分けの設定が合わない（v0.4 は小分けあり・v0.3 は小分けなし）")
+    return {"size": n, "seed": int(p.get("label_seed") or 0)} if n else None
 
 
 def cells(cfg):
@@ -101,6 +115,9 @@ def _strip_part(cfg):
     out = {"strip_labels": True} if strip_label_words(cfg) else {}
     if guards(cfg):
         out["guards"] = guards(cfg)
+    lb = label_batch(cfg)                                              # ラベル v0.4 の小分け（指示書90）。無い版の鍵は前と同じ
+    if lb:
+        out["label_batch"] = [lb["size"], lb["seed"]]
     return out
 
 
@@ -184,6 +201,7 @@ def version_record(cfg, backend, gpu=None, code_commit=None, extra=None):
            "prompts": {"label": cfg["prompts"]["label_sha256"], "select": cfg["prompts"]["select_sha256"]},
            "cells": cfg["pipeline"]["cells"], "bound_for_no_purpose": bound_for_no_purpose(cfg),
            "strip_label_words": strip_label_words(cfg), **({"guards": guards(cfg)} if guards(cfg) else {}),
+           **({"label_batch": label_batch(cfg)} if label_batch(cfg) else {}),
            "backend": backend, "config_sha256": cfg.get("_path_sha256"),
            "code_commit": code_commit, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     rec.update(extra or {})

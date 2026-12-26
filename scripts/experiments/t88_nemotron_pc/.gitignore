@@ -1,0 +1,5 @@
+models/
+cuda_cache/
+.env
+*.part
+*.bad

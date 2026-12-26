@@ -38,7 +38,7 @@ parallel = 1
 
 [prompts]
 label_sha256 = "02ec1ca8362431e8caafd0dd59c62e461e532e53ec5632f4d16beb268c7e9f6e"    # prompt_label_v0.3
-select_sha256 = "7b66356e35643cd8a1363e992b2f42c7345d25f5f7d02fa49f3e194a1fc46f18"   # prompt_select_v0.4（指示書86。v0.3 ＋ ① の強さの決まり 6〜12・例）
+select_sha256 = "f4b3c466cfd49be17aba438759cd97f65ca54339de09d7cbad40b9f960caa784"   # prompt_select_v0.4（指示書86。v0.3 ＋ ① の強さの決まり 6〜12・例）
 
 [pipeline]
 cells = "ABC"               # 候補 A・B・C（両方向）

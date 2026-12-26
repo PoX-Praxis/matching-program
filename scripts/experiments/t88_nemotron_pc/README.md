@@ -156,6 +156,7 @@ py fetch_input.py
      - 向きごとに、通ったか失敗したか
 5. 採点する：`py score_t90.py --version explain-v09`
    - 出るものは数と状態だけです：言い過ぎの割合・見つける力の割合・合否・区分けごとのラベルの分布・下げた数・候補なしの組が根拠に出たか
+   - 正式の合否は「合否（正式・モデルの答えのまま）」の行です。「確かめの後（参考）」は参考です（KAORU の決定 2026-12-27）
    - 書き出すのは `local/t88/out_v09/score_t90.json`（番号とラベルの名前だけ）
 6. 画面を作る：`py render_t88.py --version explain-v09` → ブラウザで `local/t88/out_v09/screens/index.html` を開く
    - KAORU×PA の 4 画面と、架空の組の画面（各 4）。「根拠を見る」を閉じた形と開いた形で写し、`local/t88/out_v09/screens/` に置く

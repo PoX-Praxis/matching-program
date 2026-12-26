@@ -7,8 +7,8 @@
   - 候補なしの組は採点しない。画面の ① の根拠（カードの組）に出ていないかだけを確かめる
   - 参考の 4 組（S27・S32・S47・S57）は採点しない。ラベルだけを並べる
   - 合格の線：言い過ぎ 1 割以下・見つける力 半分以上
-- 合否は、確かめの後のラベル（区分けに合わず unclear に下げた後・本番と同じ確かめの後。流れが使うもの）で出す。
-  モデルの答えのまま（下げる前・確かめの前）の数も並べる
+- 合否（正式）は、モデルの答えのまま（区分けに合わず unclear に下げる前・確かめの前）で出す（KAORU の決定 2026-12-27・報告90 §9）。
+  確かめの後（下げた後・本番と同じ確かめの後）の数は、参考として後に並べる
 - 答えの無い組（向きの失敗など）が採点する組にあれば、合否は「決められない」
 - KAORU×PA は採点しない（数と状態だけを並べる）
 入力:  local/t88/out_v09/（run_t88.py --version explain-v09 の出力）
@@ -139,8 +139,9 @@ def score(cfg, folder):
         res[basis] = {"overclaim": {"n": len(over), "of": len(neg), "share": o, "pairs": over},
                       "find": {"n": len(found), "of": len(pos), "share": f, "pairs": found},
                       "judge": judge(o, f, lines, missing)}
-    res["judge"] = res["final"]["judge"]
-    res["judge_basis"] = "確かめの後のラベル（区分けに合わず unclear に下げた後・本番と同じ確かめの後）"
+    res["judge"] = res["model"]["judge"]                           # 正式（KAORU の決定 2026-12-27）
+    res["judge_basis"] = "モデルの答えのまま（区分けに合わず unclear に下げる前・確かめの前）"
+    res["reference_basis"] = "確かめの後（区分けに合わず unclear に下げた後・本番と同じ確かめの後）"
     res["reference"] = refs
     res["none"] = {"pairs": len(none_rows), "reference": sum(r["reference"] for r in none_rows),
                    "in_cited_evidence": sum(r["cited"] for r in none_rows),
@@ -173,25 +174,27 @@ def score(cfg, folder):
 
 def show(res):
     f, m = res["final"], res["model"]
-    say(f"採点（架空の 3 組・r2 の 60 組のうち {res['scored']['関係あり'] + res['scored']['関係ない']} 組）。合否は {res['judge_basis']}で出す")
-    say(f"  言い過ぎ: {f['overclaim']['n']}/{f['overclaim']['of']}（{f['overclaim']['share']}）・線 {res['lines']['overclaim_max']} 以下")
-    say(f"  見つける力: {f['find']['n']}/{f['find']['of']}（{f['find']['share']}）・線 {res['lines']['find_min']} 以上")
-    say(f"  合否: {res['judge']}")
-    say(f"  （モデルの答えのまま：言い過ぎ {m['overclaim']['n']}/{m['overclaim']['of']}・見つける力 {m['find']['n']}/{m['find']['of']}・{m['judge']}）")
+    say(f"採点（架空の 3 組・r2 の 60 組のうち {res['scored']['関係あり'] + res['scored']['関係ない']} 組）")
+    say(f"  合否（正式・モデルの答えのまま）: {res['judge']}")
+    say(f"    言い過ぎ: {m['overclaim']['n']}/{m['overclaim']['of']}（{m['overclaim']['share']}）・線 {res['lines']['overclaim_max']} 以下")
+    say(f"    見つける力: {m['find']['n']}/{m['find']['of']}（{m['find']['share']}）・線 {res['lines']['find_min']} 以上")
+    say(f"  確かめの後（参考）: 言い過ぎ {f['overclaim']['n']}/{f['overclaim']['of']}（{f['overclaim']['share']}）・"
+        f"見つける力 {f['find']['n']}/{f['find']['of']}（{f['find']['share']}）・{f['judge']}")
     if res["missing"]:
         say(f"  答えの無い組: {', '.join(res['missing'])}")
     say(f"  候補なしの組 {res['none']['pairs']}（うち参考 {res['none']['reference']}）: ① が指す組に出た {res['none']['in_cited_evidence']}・"
         f"カードの組に出た {res['none']['in_elements']}")
-    say("  参考（採点しない）: " + "・".join(f"{r['pair']} {'/'.join(str(c['final']) for c in r['candidates']) or '候補なし'}"
-                                          for r in sorted(res["reference"], key=lambda r: r["pair"])))
+    say("  参考の組（採点しない・モデルの答え／確かめの後）: " + "・".join(
+        f"{r['pair']} " + ("/".join(f"{c['model']}→{c['final']}" for c in r["candidates"]) or "候補なし")
+        for r in sorted(res["reference"], key=lambda r: r["pair"])))
     L = res["labels"]
-    say("  区分けごと（確かめの後） " + json.dumps(L["final_by_cell"], ensure_ascii=False))
     say("  区分けごと（モデルの答え） " + json.dumps(L["model_by_cell"], ensure_ascii=False))
+    say("  区分けごと（確かめの後・参考） " + json.dumps(L["final_by_cell"], ensure_ascii=False))
     say(f"  区分けに合わず unclear に下げた {L['demoted']}・一覧に無い語 {L['invalid']}・知らない番号 {L['unknown']}")
     if res.get("kaoru_pa"):
         k = res["kaoru_pa"]
-        say("  KAORU×PA（採点しない） ラベル " + json.dumps(k["labels_final"], ensure_ascii=False) + "・小分け " +
-            json.dumps(k["batches"], ensure_ascii=False))
+        say("  KAORU×PA（採点しない） モデルの答え " + json.dumps(k["labels_model"], ensure_ascii=False) + "・確かめの後（参考） " +
+            json.dumps(k["labels_final"], ensure_ascii=False) + "・小分け " + json.dumps(k["batches"], ensure_ascii=False))
 
 
 def main():

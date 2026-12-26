@@ -11,7 +11,7 @@
     小分けがあれば、その向きを止め（残りを送らない）、答えを使わず、選ぶ段も送らない。本番の make_pair は作らない（failed）。
     ラベル v0.4 のカードも流れのカード（explanation.is_pipeline）として確かめる
 629 採点（決定 3〜7）：候補のどれか一つに関係ありのラベル → 見つけた／言い過ぎ。線は言い過ぎ 1 割以下・見つける力 半分以上（境目）。
-    答えの無い組があれば決められない。候補なしの組が根拠に出たら数える
+    正式の合否はモデルの答えのまま（決定 2026-12-27）、確かめの後は参考。答えの無い組があれば決められない。候補なしの組が根拠に出たら数える
 630 PC の一式を偽のサーバーで通す（入力＋架空の組 4 つ → 小分け → 確かめ → 選ぶ段 → カード → 採点）。送る中身はラベル v0.4 の形。
     記録に小分けごとのトークン・時間、入力の合計、モデルの答えの分布、下げた数。記録・採点に部品の文が入らない
 """
@@ -285,6 +285,11 @@ def test_t629_scoring_rules(tmp_path):
     assert res["scored"] == {"関係あり": 12, "関係ない": 27} and res["missing"] == []
     m = res["model"]
     assert (m["overclaim"]["n"], m["find"]["n"], m["judge"]) == (0, 12, "合格")
+    assert res["judge"] == m["judge"] and res["judge_basis"].startswith("モデルの答えのまま")     # 正式はモデルの答え（決定 2026-12-27）
+    # 確かめで下げられても、正式の合否はモデルの答えで決まる（確かめの後は参考）
+    ST, _ = _score_folder(tmp_path, lambda pid, sc, c: "same_kind" if sc["class"] == "関係ない" else perfect(pid, sc, c))
+    r = ST.score(cfg, str(tmp_path))
+    assert r["model"]["overclaim"]["n"] > 2 and r["judge"] == r["model"]["judge"] == "不合格"
     assert len(res["reference"]) == 4 and {r["pair"] for r in res["reference"]} == {"S27", "S32", "S47", "S57"}
     assert res["none"]["pairs"] == 20 and res["none"]["reference"] == 3 and res["none"]["in_elements"] == 0
     neg = sorted(p for p, e in table["pairs"].items() if e["score"]["scored"] and e["score"]["class"] == "関係ない")

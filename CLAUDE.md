@@ -126,6 +126,10 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 表 `data/explanation_bench/synthetic_v1_r2_candidates_v1.json`（sha256 6d5f9435…で固定。作り直しは `scripts/t90_r2_candidates.py --check`・テスト 622〜624）。札は r2 のまま写した
   - 覆う組は synL・synM_kyomei・synS10（`synthetic.all_pairs()`。`pairs()` の 3 組は前のまま）。synS は参考
   - 採点は 39 組（関係あり 12・関係ない 27）。候補なし 17・参考 4（S27・S32・S47・S57）は外す。合格の線は言い過ぎ 1 割以下・見つける力 半分以上
+  - 順3【B】〜【D】は報告して止まった（`docs/reports/90.md` §8・PR は KAORU がマージを決める）。KAORU が PC で 3 回目（README「3 回目」）を 1 回作るまで、次へ進まない
+  - ラベル v0.4（`docs/prompts/explanation_label_v0.4.txt`・a26a2aa0…）：定義の文は v0.3 と同じ・一覧は一つ・区分けの文字を見せない。小分けは `prompts.label_batches`（同じ左の部品ごと・10 組まで・Q01…・種 0）、答えの読みは `runner.read_batch`（区分けに合わなければ unclear に下げて数える・崩れたらその向きを止める）
+  - 版 explain-v09（`config/explain_v09.toml`・鍵 explain-v09:7256a09c…・`[pipeline] label_batch_size`・`label_seed`）。既定は explain-v07 のまま。`explanation.is_pipeline` はラベル v0.3・v0.4 のカードを流れのカードと見る
+  - PC の一式：`--version explain-v09`（out_v09）・架空の組 4 つ（`[fictional_v09]`）・採点 `score_t90.py`（合否は確かめの後のラベル）。入力の合計は v0.3 の 3〜5 倍（KAORU×PA 7,922→34,967 token）
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

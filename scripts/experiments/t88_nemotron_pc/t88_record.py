@@ -39,25 +39,51 @@ def labels(spec, out, cells, bound_for_no_purpose=False):
     bf = tuple(w for w, d in (("A", spec["a"]), ("B", spec["b"])) if bound_for_no_purpose and not FL.has_purposes(d))
     _, cands, _ = PR.label_prompts(atoms, tuple(cells), bf)
     checked = CK.check_labels({pid: (out["label"].get(pid) or {}).get("text") for pid in RN.LABEL_IDS}, cands, A)
-    dist = {"final": dict(Counter(v["final"] for v in checked.values())), "model": dict(Counter(v["link"] for v in checked.values())),
-            "answered": len(checked), "candidates": len(cands), "by_dir": {}, "by_cell": {}}
+    dist = {"final": dict(Counter(v["final"] for v in checked.values())), "model": dict(Counter(model_link(v) for v in checked.values())),
+            "answered": len(checked), "candidates": len(cands), "by_dir": {}, "by_cell": {}, "by_cell_model": {}}
     for v in checked.values():
         c = v["cand"]
         dist["by_dir"].setdefault(c["dir"], Counter())[v["final"]] += 1
         dist["by_cell"].setdefault(c["cell"], Counter())[v["final"]] += 1
-    dist["by_dir"] = {k: dict(x) for k, x in dist["by_dir"].items()}
-    dist["by_cell"] = {k: dict(x) for k, x in dist["by_cell"].items()}
+        dist["by_cell_model"].setdefault(c["cell"], Counter())[model_link(v)] += 1
+    for k in ("by_dir", "by_cell", "by_cell_model"):
+        dist[k] = {c: dict(sorted(x.items())) for c, x in sorted(dist[k].items())}
     rows, texts = [], []
     for k, v in sorted(checked.items()):
-        if "same_kind" not in (v["final"], v["link"]):                   # モデルが same_kind と言った組（確かめで unclear にした組も）
+        if "same_kind" not in (v["final"], model_link(v)):               # モデルが same_kind と言った組（確かめで unclear にした組も）
             continue
         c, L, R = v["cand"], A[v["cand"]["left"]], A[v["cand"]["right"]]
-        rows.append({"pair": k, "dir": c["dir"], "cell": c["cell"], "model": v["link"], "label": v["final"], "why_n": len(v["why"]),
+        rows.append({"pair": k, "dir": c["dir"], "cell": c["cell"], "model": model_link(v), "label": v["final"], "why_n": len(v["why"]),
                      "need": {"who": L["who"], "field": L["field"], "kind": L["kind"], "purpose_kind": L.get("purpose_kind"),
                               "negation_only": GD.negation_only(L["text"], F.get(L["field"].split("#")[0], ""))},
                      "other": {"who": R["who"], "field": R["field"], "kind": R["kind"]}})
         texts.append({"pair": k, "need_text": L["text"], "other_text": R["text"]})
     return dist, rows, texts
+
+
+def model_link(v):
+    """モデルが答えたラベル（ラベル v0.4 で区分けに合わず unclear に下げたものは、下げる前の語）。"""
+    return str(v["lab"].get("link_model") or v["link"])
+
+
+def batches(rec):
+    """ラベル v0.4 の小分けの数（指示書90 順3【B】の 8）：向きごとの回数・送った数・通ったか・入力と出力のトークン・部品の行（重なりを含む）・
+    区分けに合わず unclear に下げた数・モデルの答えの分布。小分けの無い版は None。"""
+    lb = (rec.get("counts") or {}).get("label_batches")
+    if not lb:
+        return None
+    out = {k: sum(int(st[k]) for st in lb.values()) for k in ("batches", "sent", "candidates", "prompt_tokens", "completion_tokens",
+                                                             "atom_lines", "demoted", "invalid", "unknown")}
+    out["atoms_unique"] = (rec["counts"].get("label_tokens") or {}).get("atoms_unique")    # 両方の向きで、一度ずつ数えた部品
+    out["ok"] = all(st["ok"] for st in lb.values())
+    out["model"] = dict(sorted(sum((Counter(st["model"]) for st in lb.values()), Counter()).items()))
+    out["by_dir"] = {pid: {k: st[k] for k in ("ok", "fail", "batches", "sent", "prompt_tokens", "completion_tokens", "demoted")}
+                     for pid, st in lb.items()}
+    out["per_batch"] = [{"id": q["id"], "items": q["batch"]["items"], "atoms": q["batch"]["atoms"],
+                         "prompt_tokens": RN.tokens(q)[0], "completion_tokens": RN.tokens(q)[1],
+                         "seconds": round((q.get("t_end") or 0) - (q.get("t_send") or 0), 2), "finish": q.get("finish_reason")}
+                        for q in rec["requests"] if q.get("batch")]
+    return out
 
 
 def adopted(cards):

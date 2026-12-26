@@ -1,15 +1,16 @@
 # 指示書88・89【実験】KAORU の PC（GPU 8GB）で、小さいモデルを試す（Nemotron Nano 9B v2 Japanese）
 # 本番の仕組みには入れない。本番の流れ（src/・app.py・scripts/explain_pipeline/）からは呼ばれない。
-# プロンプト・後段・候補・スイッチ・確かめは、選んだ版（config/explain_v07.toml・explain_v08.toml）と同じ。変えるのはモデルとエンジンだけ。
+# プロンプト・後段・候補・スイッチ・確かめは、選んだ版（config/explain_v07.toml・explain_v08.toml・explain_v09.toml）と同じ。変えるのはモデルとエンジンだけ。
 
 [experiment]
 id = "t88-nemotron-9b-ja-pc"
-version = "explain-v07"   # 既定の版（1 回目）。2 回目（指示書89）は py run_t88.py --version explain-v08（または .env の POX_T88_VERSION）
+version = "explain-v07"   # 既定の版（1 回目）。2 回目（指示書89）は --version explain-v08、3 回目（指示書90）は --version explain-v09（または .env の POX_T88_VERSION）
 
 [outputs]
 # 版ごとの出力のフォルダ（local/t88/ の下）。1 回目の出力は残す。すでに記録があるフォルダには書かない
 "explain-v07" = "out"
 "explain-v08" = "out_v08"
+"explain-v09" = "out_v09"   # 3 回目（指示書90・診断）
 
 [fictional]
 # 架空の組（指示書89 順4・KAORU 決定）。KAORU×PA と同じ回・同じ条件で流す。結果を見て替えない（変えるとテスト 620 が落ちる）
@@ -19,6 +20,16 @@ pairs = ["synS", "synL"]
 source = "data/explanation_bench/synthetic_v1.json"
 source_sha256 = "018235232543a730603eaad00b43a4b1afe3de413bf76247ccd651f8003eea37"
 versions = ["explain-v08"]  # この版の回でだけ流す（1 回目の explain-v07 には無かった）
+
+[fictional_v09]
+# 3 回目（指示書90 順3【C】・KAORU 決定 2026-12-27）の架空の組 4 つ。結果を見て替えない（変えるとテスト 627 が落ちる）
+# synL・synM_kyomei・synS10：r2 の 60 組を覆う 3 組（採点する。score_t90.py）。synS：KAORU×PA と同じ形の参考（採点しない）
+pairs = ["synS", "synL", "synM_kyomei", "synS10"]
+source = "data/explanation_bench/synthetic_v1.json"
+source_sha256 = "018235232543a730603eaad00b43a4b1afe3de413bf76247ccd651f8003eea37"
+versions = ["explain-v09"]
+score_table = "data/explanation_bench/synthetic_v1_r2_candidates_v1.json"     # 正解つきの対応表（報告90 §7）
+score_table_sha256 = "6d5f94354d95180b3a8e910239f32d2b1a2277f9e39d00b8992d334ce5a674c8"
 
 [model]
 name = "NVIDIA Nemotron Nano 9B v2 Japanese"
@@ -68,3 +79,4 @@ enable_thinking = false
 # 出力の形（JSON）を、プロンプトの外の文法の縛りで守らせる（指示書76 と同じ考え：項目・並び・ラベルの値だけを縛る。句の長さや中身は縛らない）
 label = "schemas/label_v0.3.schema.json"
 select = "schemas/select_v0.3.schema.json"    # 選ぶ段 v0.4 も答えの形は v0.3 と同じ（項目・並びは変えていない）
+label_v04 = "schemas/label_v0.4.schema.json"  # ラベル v0.4（explain-v09）：区分けの欄が無い・ラベルは一つの一覧・番号は Q01…

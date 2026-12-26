@@ -1,7 +1,10 @@
 """プロンプトを組み立てる（ラベル v0.3・選ぶ・まとめる v0.2。v0.1 も残す）。本文は docs/prompts/ のまま（直さない）。
-部品の行は「番号〔欄・役目〕文」、候補の行は「番号（cell）：左 × 右」（KAORU×PA の 5 回目・6 回目と同じ）。"""
+部品の行は「番号〔欄・役目〕文」、候補の行は「番号（cell）：左 × 右」（KAORU×PA の 5 回目・6 回目と同じ）。
+ラベル v0.4（指示書90 順3【B】・explain-v09）：候補を小分けにして読ませる（label_batches）。区分けの文字を見せない・ラベルの一覧は
+一つ・候補の番号は小分けの中だけの Q01…（決まった種で混ぜた順）。ラベルの定義の文は v0.3 と同じ（並べ方と見せ方だけ変えた）。"""
 import hashlib
 import os
+import random
 import re
 
 from . import atoms as AT
@@ -19,6 +22,27 @@ SELECT_FILE_V04 = os.path.join(_ROOT, "docs", "prompts", "explanation_select_v0.
 SELECT_SHA256_V04 = "f4b3c466cfd49be17aba438759cd97f65ca54339de09d7cbad40b9f960caa784"  # prompt_select_v0.4（v0.3 ＋ ① の強さの決まり 6〜12・例）
 SELECT_FILES = {SELECT_SHA256: SELECT_FILE, SELECT_SHA256_V01: SELECT_FILE_V01,      # 版の設定の sha256 → ファイル（explain-v06 は v0.1）
                 SELECT_SHA256_V03: SELECT_FILE_V03, SELECT_SHA256_V04: SELECT_FILE_V04}
+LABEL_FILE_V04 = os.path.join(_ROOT, "docs", "prompts", "explanation_label_v0.4.txt")     # 指示書90 順3【B】（explain-v09）
+LABEL_SHA256_V04 = "a26a2aa02898c91112c21df14318b0a8cdcfb8dee78be95f37f171c7c9b5aff7"  # prompt_label_v0.4（v0.3 の定義のまま・小分け・区分けを見せない）
+LABEL_FILES = {LABEL_SHA256: LABEL_FILE, LABEL_SHA256_V04: LABEL_FILE_V04}             # 版の設定の sha256 → ファイル
+LABEL_BATCHED = (LABEL_SHA256_V04,)                                                      # 小分けで読ませるラベルのプロンプト
+# ラベル v0.3 の区分けごとの一覧（v0.4 ではモデルに見せず、機械が答えを確かめるのに使う。合わなければ unclear に下げる）
+CELL_LINKS = {"A": ("same_kind", "relational", "partial", "same_interest", "topic_only", "irrelevant", "unclear"),
+              "B": ("resolves", "eases", "worsens", "irrelevant", "unclear"),
+              "C": ("constrains", "irrelevant", "unclear")}
+LINKS_V04 = ("same_kind", "relational", "partial", "same_interest", "topic_only", "resolves", "eases", "worsens", "constrains",
+             "irrelevant", "unclear")                                                    # v0.4 の一つの一覧（この並びで見せる）
+
+
+def label_file(sha):
+    """ラベルの段のプロンプトのファイル（設定の sha256 から）。知らない sha256 なら ValueError。"""
+    if sha not in LABEL_FILES:
+        raise ValueError("知らないラベルの段のプロンプト")
+    return LABEL_FILES[sha]
+
+
+def is_batched(sha):
+    return sha in LABEL_BATCHED
 
 
 def select_file(sha):
@@ -63,19 +87,15 @@ def atom_lines(atoms, num, role, r):
     return [f"{num[a['id']]}〔{role[a['who']]}{a['field'][1:].split('#')[0]}・{role_text(a)}〕{a['text']}" for a in atoms if role[a["who"]] == r]
 
 
-def label_prompts(atoms, cells=("A", "B", "C"), bound_for=()):
-    """ラベルの段のプロンプト 2 つ。返り値: (prompts {向き: 文}, cands {番号: 候補}, info {向き: 数})。
+def label_candidates(atoms, cells=("A", "B", "C"), bound_for=()):
+    """候補（番号 → 候補）・向きごとの数・向きごとの候補の番号の並び。ラベル v0.3 と v0.4 で同じ番号（C001…）。
     cells: 並べる候補の種類（本番は A だけ。指示書81 §1。B・C を作るコードは残し、ここで切る）。
     bound_for: 目的の欄が無い人（"A"・"B"）。B を切っていても、その人についてだけ「縛り（足りないもの）× 相手の力」を並べる
     （指示書81 追補1 §3-3。スイッチを入れたときだけ渡す）。"""
-    tpl = template(LABEL_FILE, LABEL_SHA256)
-    role = {"A": "N", "B": "O"}
-    num = numbering(atoms, role)
-    n_lines, o_lines = atom_lines(atoms, num, role, "N"), atom_lines(atoms, num, role, "O")
-    prompts, cands, info, c = {}, {}, {}, 0
-    for pid, dname, x, y in LABEL_DIRS:
+    cands, info, order, c = {}, {}, {}, 0
+    for pid, _dname, x, y in LABEL_DIRS:
         cs, info[pid] = AT.candidates(atoms, x, y)
-        rows = []
+        order[pid] = []
         for cell in ("A", "B", "C"):
             pick = cs[cell] if cell in cells else []
             if cell == "B" and "B" not in cells and x in bound_for:
@@ -84,13 +104,68 @@ def label_prompts(atoms, cells=("A", "B", "C"), bound_for=()):
                 c += 1
                 cid = f"C{c:03d}"
                 cands[cid] = {"pair": cid, "dir": pid, "cell": cell, "left": left["id"], "right": right["id"]}
-                rows.append(f"{cid}（{cell}）：{num[left['id']]} × {num[right['id']]}")
+                order[pid].append(cid)
         info[pid]["cells"] = {k: len(v) for k, v in cs.items()}
+    return cands, info, order
+
+
+def label_prompts(atoms, cells=("A", "B", "C"), bound_for=()):
+    """ラベルの段のプロンプト 2 つ（v0.3。向きごとに 1 回）。返り値: (prompts {向き: 文}, cands {番号: 候補}, info {向き: 数})。"""
+    tpl = template(LABEL_FILE, LABEL_SHA256)
+    role = {"A": "N", "B": "O"}
+    num = numbering(atoms, role)
+    n_lines, o_lines = atom_lines(atoms, num, role, "N"), atom_lines(atoms, num, role, "O")
+    cands, info, order = label_candidates(atoms, cells, bound_for)
+    prompts = {}
+    for pid, dname, _x, _y in LABEL_DIRS:
+        rows = [f"{cid}（{cands[cid]['cell']}）：{num[cands[cid]['left']]} × {num[cands[cid]['right']]}" for cid in order[pid]]
         body = (tpl.replace("@@DIRECTION@@", dname).replace("@@N_ATOMS@@", "\n".join(n_lines))
                 .replace("@@O_ATOMS@@", "\n".join(o_lines)).replace("@@CANDS@@", "\n".join(rows)))
         assert "@@" not in body
         prompts[pid] = body
     return prompts, cands, info
+
+
+def _split(n, size):
+    """n 個を size 以下の、大きさのそろった塊に分ける（11 個なら 6・5）。返り値: 塊の大きさの並び。"""
+    k = -(-n // size)
+    return [n // k + (1 if i < n % k else 0) for i in range(k)]
+
+
+def label_batches(atoms, cells=("A", "B", "C"), bound_for=(), size=10, seed=0):
+    """ラベル v0.4 の小分け（指示書90 順3【B】）。返り値: (batches {向き: [小分け]}, cands, info)。
+    - 同じ左の部品（求めるもの・縛り）の候補を 1 つにまとめ、size を超えるときは、大きさのそろった塊に分ける
+    - まとめた候補の並びは、決まった種で混ぜる（区分けの続きにしない）。番号は小分けの中だけの Q01…
+    - 小分けのプロンプトには、その回の候補に出てくる部品だけを並べる（人・向き・役目は v0.3 と同じ書き方で残す）
+    - 区分けの文字（A・B・C）は、プロンプトにも答えの形にも入れない。小分けの items（Q 番号 → C 番号）から機械が引く
+    小分け: {"id": "N_by_O.01", "dir", "left", "items": [(Q 番号, C 番号)], "atoms": [部品の id], "prompt"}"""
+    tpl = template(LABEL_FILE_V04, LABEL_SHA256_V04)
+    role = {"A": "N", "B": "O"}
+    num = numbering(atoms, role)
+    pos = {a["id"]: i for i, a in enumerate(atoms)}
+    cands, info, order = label_candidates(atoms, cells, bound_for)
+    out = {}
+    for pid, dname, _x, _y in LABEL_DIRS:
+        groups = {}
+        for cid in order[pid]:
+            groups.setdefault(cands[cid]["left"], []).append(cid)
+        bs = []
+        for left, cids in groups.items():
+            cids = list(cids)
+            random.Random(f"label-v0.4:{seed}:{pid}:{left}").shuffle(cids)
+            at = 0
+            for n in _split(len(cids), size):
+                part, at = cids[at:at + n], at + n
+                items = [(f"Q{j + 1:02d}", cid) for j, cid in enumerate(part)]
+                ids = sorted({cands[c]["left"] for _q, c in items} | {cands[c]["right"] for _q, c in items}, key=pos.get)
+                sub = [a for a in atoms if a["id"] in ids]
+                rows = [f"{q}：{num[cands[c]['left']]} × {num[cands[c]['right']]}" for q, c in items]
+                body = (tpl.replace("@@DIRECTION@@", dname).replace("@@N_ATOMS@@", "\n".join(atom_lines(sub, num, role, "N")))
+                        .replace("@@O_ATOMS@@", "\n".join(atom_lines(sub, num, role, "O"))).replace("@@CANDS@@", "\n".join(rows)))
+                assert "@@" not in body
+                bs.append({"id": f"{pid}.{len(bs) + 1:02d}", "dir": pid, "left": left, "items": items, "atoms": ids, "prompt": body})
+        out[pid] = bs
+    return out, cands, info
 
 
 def swap_no(t):

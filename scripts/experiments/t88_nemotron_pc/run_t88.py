@@ -1,14 +1,17 @@
-"""KAORU×PA の説明を、PC の llama-server で 1 回作る（指示書88 順2 の 5・指示書89 順5）。本番を通さない・本番に保存しない。
-流れ（部品・候補・ラベル v0.3・確かめ・選ぶ段・後段）は、選んだ版（explain-v07／explain-v08）と同じコードと設定を使う。
+"""KAORU×PA の説明を、PC の llama-server で 1 回作る（指示書88 順2 の 5・指示書89 順5・指示書90 順3【C】）。本番を通さない・本番に保存しない。
+流れ（部品・候補・ラベル・確かめ・選ぶ段・後段）は、選んだ版（explain-v07／explain-v08／explain-v09）と同じコードと設定を使う。
+explain-v09 はラベル v0.4（候補を小分けにして読ませる）で、架空の組は 4 つ（config.toml の [fictional_v09]）。採点は score_t90.py。
 変えるのはモデルとエンジンだけ。explain-v08 の回は、取り違えを止める確かめ（C1〜C5・g89-v1）が入り、架空の組（config.toml の
 [fictional]）も同じ回・同じ条件で流す。
 入力:  local/t88/input.json（fetch_input.py で取る）
-出力:  版ごとのフォルダ（explain-v07 は local/t88/out/・explain-v08 は local/t88/out_v08/）。すでに記録があるフォルダには書かない
+出力:  版ごとのフォルダ（explain-v07 は local/t88/out/・explain-v08 は local/t88/out_v08/・explain-v09 は local/t88/out_v09/）。
+       すでに記録があるフォルダには書かない
        outputs.json（モデルの答え）・cards.json（カード）・record.json（数・時刻・版の記録）・same_kind_texts.json（same_kind の組の文）
        架空の組は fictional/<組>/ の下に同じ形で
 画面に出すのは数と状態だけ（二人の文は出さない）。1 回で判断する：プロンプト・後段・設定を直して作り直さない
 使い方:  py run_t88.py                          （1 回目と同じ explain-v07。サーバーは start_server.py で起動しておく）
          py run_t88.py --version explain-v08     （2 回目・指示書89）
+         py run_t88.py --version explain-v09     （3 回目・指示書90・診断）
          py run_t88.py --url http://127.0.0.1:8080"""
 import hashlib
 import json
@@ -18,7 +21,7 @@ import subprocess
 import sys
 import time
 
-from t88_common import LOCAL, ROOT, die, load_config, load_env, out_dir, pick_version, pipeline_path, say, schemas
+from t88_common import LOCAL, ROOT, die, fictional, load_config, load_env, out_dir, pick_version, pipeline_path, say, schemas
 import t88_record as TR
 from t88_endpoint import NemotronEndpoint
 
@@ -80,7 +83,7 @@ def run_one(ep, cfg, spec, names, folder, base):
     out, rec = RN.run_pair(spec, ep, direction_parallel=False, max_tokens=int(g["max_tokens"]), origin=t0, clock=time.time,
                            cells=tuple(p["cells"]), label_sha=cfg["prompts"]["label_sha256"], select_sha=cfg["prompts"]["select_sha256"],
                            bound_for_no_purpose=bool(p["bound_for_no_purpose"]), strip_label_words=bool(p["strip_label_words"]),
-                           guards=p.get("guards"))
+                           guards=p.get("guards"), label_batch=p.get("label_batch"))
     wall = round(time.time() - t0, 1)
     for q in rec["requests"]:                                  # 答えのトークン数（llama-server の /tokenize で数える）
         src = out["label" if q["stage"] == "label" else "select"][q["id"]]
@@ -93,6 +96,7 @@ def run_one(ep, cfg, spec, names, folder, base):
     dist, same_kind, sk_texts = TR.labels(spec, out, p["cells"], p["bound_for_no_purpose"])
     record = {"experiment": cfg["experiment"]["id"], "version": cfg["experiment"]["version"], "pair": spec["id"], "wall_seconds": wall,
               "record": rec, "summary": summary(cards, names), "stages": TR.stages(rec), "labels": dist, "same_kind": same_kind,
+              "label_batches": TR.batches(rec),
               "guards": TR.guards_total(rec), "adopted": TR.adopted(cards),
               "versions": {"model": {k: m[k] for k in ("official", "revision", "file", "sha256", "quant")},
                            "engine": {k: cfg["engine"][k] for k in ("name", "commit", "build", "image")}, "server": cfg["server"],
@@ -118,6 +122,14 @@ def report(label, record):
             f"出力 {tm.get('predicted_n')} token（毎秒 {round(tm.get('predicted_per_second') or 0, 1)}）・止まり方 {q.get('finish_reason')}・"
             f"JSON {'読めた' if q.get('json_ok') else '崩れ'}・誤り {q.get('error') or 'なし'}")
     say("  候補 " + json.dumps(rec["counts"].get("cands"), ensure_ascii=False))
+    lb = record.get("label_batches")
+    if lb:                                                          # ラベル v0.4 の小分け（指示書90）
+        say(f"  小分け: 回数 {lb['batches']}・候補 {lb['candidates']}・入力の合計 {lb['prompt_tokens']} token（部品の行 {lb['atom_lines']}。"
+            f"繰り返しを除くと {lb['atoms_unique']}）・出力 {lb['completion_tokens']} token・区分けに合わず unclear に下げた {lb['demoted']}・"
+            f"一覧に無い語 {lb['invalid']}・知らない番号 {lb['unknown']}")
+        for pid, st in lb["by_dir"].items():
+            say(f"    {pid}: {'通った' if st['ok'] else '失敗（' + st['fail']['batch'] + '・' + st['fail']['reason'] + '）・この向きは使わない'}・"
+                f"送った {st['sent']}/{st['batches']}")
     say("  ラベル（確かめの後） " + json.dumps(record["labels"]["final"], ensure_ascii=False) + "・モデルの答え " +
         json.dumps(record["labels"]["model"], ensure_ascii=False) + f"・same_kind の組 {len(record['same_kind'])}")
     if record["guards"]:
@@ -130,14 +142,14 @@ def report(label, record):
 
 
 def fictional_specs(cfg):
-    """架空の組（config.toml の [fictional]）。もとのファイルの sha256 が違えば止める（組を替えない）。"""
-    fc = cfg.get("fictional") or {}
-    if cfg["experiment"]["version"] not in (fc.get("versions") or []):
+    """架空の組（config.toml の [fictional]・[fictional_v09] のうち、この版のもの）。もとのファイルの sha256 が違えば止める（組を替えない）。"""
+    fc = fictional(cfg)
+    if not fc:
         return []
     raw = open(os.path.join(ROOT, fc["source"]), "rb").read()
     if hashlib.sha256(raw).hexdigest() != fc["source_sha256"]:
         die("架空の組のもとのファイルが、決めたときと違います（組を替えない）")
-    by_id = {s["id"]: s for s in SY.pairs()}
+    by_id = SY.all_pairs()                                          # synS・synL・synM・synS10・synM_kyomei（pairs() の 3 組は前のまま）
     out = []
     for pid in fc["pairs"]:
         s = dict(by_id[pid])
@@ -185,6 +197,8 @@ def main():
     report("KAORU×PA", run_one(ep, cfg, spec, [nx, ny], folder, base))
     for s in fic:
         report(f"架空 {s['id']}", run_one(ep, cfg, s, list(s.get("names") or ["", ""]), os.path.join(folder, "fictional", s["id"]), base))
+    if fictional(cfg).get("score_table"):
+        say(f"次に score_t90.py --version {ver} で架空の組を採点し、")
     say(f"次に render_t88.py{' --version ' + ver if ver != 'explain-v07' else ''} で画面を作ってください")
 
 

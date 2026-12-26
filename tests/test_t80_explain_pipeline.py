@@ -38,6 +38,7 @@ from explain_pipeline import vllm_log as VL  # noqa: E402
 CAND = re.compile(r"^(C\d{3})（([ABC])）：", re.M)
 PURPOSE = re.compile(r"^## 目的 (N\.purpose\.p\d+|N\.need)", re.M)
 PAIR = re.compile(r"^  - (P\d{3})：", re.M)
+QCAND = re.compile(r"^(Q\d{2})：", re.M)          # ラベル v0.4 の小分けの候補の行（指示書90。区分けの文字は無い）
 DELAY = 0.04
 
 
@@ -49,6 +50,11 @@ def fake_answer(prompt):
         links = ("relational", "irrelevant", "same_kind", "topic_only", "partial", "unclear")
         labels = [{"pair": c, "link": links[h(prompt[:200] + c) % len(links)] if cell == "A" else "irrelevant", "basis": "経験",
                    "key": {"side": "語", "power": "語"}, "fails_if": "{O}の経験が{N}の目的に合うかは分からない"} for c, cell in cands]
+        return "ラベルを考えた。" * 3, json.dumps({"labels": labels}, ensure_ascii=False)
+    qs = QCAND.findall(prompt)
+    if qs:                                          # 一つの一覧から選ぶ（区分けに合わないラベルも出る：機械が unclear に下げる）
+        labels = [{"pair": q, "link": PR.LINKS_V04[h(prompt + q) % len(PR.LINKS_V04)], "basis": "経験",
+                   "key": {"side": "語", "power": "語"}, "fails_if": "{O}の経験が{N}の目的に合うかは分からない"} for q in qs]
         return "ラベルを考えた。" * 3, json.dumps({"labels": labels}, ensure_ascii=False)
     if PURPOSE.search(prompt):
         out = []

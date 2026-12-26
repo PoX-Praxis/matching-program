@@ -121,7 +121,7 @@ def test_t620_version_v08_second_run(tmp_path, monkeypatch):
     import hashlib
     assert hashlib.sha256(open(os.path.join(ROOT, cfg8["fictional"]["source"]), "rb").read()).hexdigest() == cfg8["fictional"]["source_sha256"]
     with pytest.raises(SystemExit):
-        t88_common.pick_version(cfg7, {}, ["run_t88.py", "--version", "explain-v09"])
+        t88_common.pick_version(cfg7, {}, ["run_t88.py", "--version", "explain-v99"])     # 知らない版（v09 は指示書90 で足した）
     assert t88_common.pick_version(cfg7, {"POX_T88_VERSION": "explain-v08"}, ["run_t88.py"]) == "explain-v08"
     # 1 回目の出力（out/）を置いておき、触れないことを見る
     os.makedirs(tmp_path / "out")

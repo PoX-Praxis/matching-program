@@ -177,6 +177,22 @@ def kind_mark(purpose_kind, element):
 # 「外すもの」を決めるのと同じ）を、説明の流れの入口（src/explain_service.py）が入れる。入っていなければ見分けない（並べたまま）
 NEGATION_CHECK = None
 _NEG_CACHE = {}
+# 段落の要素に「すべて」を付けない（指示書89 の C5）：目的の欄が無い人（v4）の求めは段落のまま 1 つの要素なので、組が覆っても
+# 「この目的の要素のすべてに」と言わず「一部に」の言い方にする。状態の言い方を弱める方向にだけ働く。説明の流れの入口
+# （src/explain_service.py）が、いまの版に確かめ（`[pipeline] guards`）があるときだけ入れる。無ければ前のまま
+PARAGRAPH_PART = None
+
+
+def _paragraph_part():
+    f = PARAGRAPH_PART
+    if f is None:
+        return False
+    try:
+        return bool(f())
+    except Exception:  # noqa: BLE001 — 版が読めないときは前のまま
+        return False
+
+
 # 決まった表層の形（指示書86 §2-5）：「〜ではなく」「〜でなく」で終わる句。意味の判断はせず、形だけで見る
 # （今ある機械の検出は節の述語の否定だけを見るので、この形を外せなかった。報告85）
 NEG_SURFACE = re.compile(r"(?:ではなく|でなく)[、，,。．\s]*$")
@@ -456,10 +472,12 @@ def _evidence_html(e, o, src, purpose_kind):
             + (f'<span class="ex-mark">〔{_e(mark)}〕</span>' if mark else "") + "</div>")
 
 
-def _purpose_html(p, n, o, src, reverse, has_purposes=True, ask=None):
+def _purpose_html(p, n, o, src, reverse, has_purposes=True, ask=None, paragraph_part=False):
     state = _purpose_state(p)
     if state is None:
         return ""
+    if paragraph_part and not has_purposes and state == "all":     # C5（指示書89）
+        state = "part"
     head = f'<h4 class="ex-ph">■ {_purpose_head(p, n, has_purposes)}について</h4>'
     body, basis = [], []
     if p["status"] in SHOWN_STATUSES:
@@ -533,10 +551,12 @@ def render_symbolic(card, names=()):
     # 目的は状態の順（explained → open → not_covered。同じ状態の中はプロフィールの順。v0.8 §16-2）。
     # 問いはカード 1 枚に 1 つまで（v0.7 §15-4）
     ask_ref, ask_quote = _ask_target(checked["purposes"], src)
+    c5 = is_pipeline(checked) and _paragraph_part()
     for p in _ordered(checked["purposes"]):
-        parts.append(_purpose_html(p, V, T, src, reverse=False, has_purposes=vhp, ask=ask_quote if p["ref"] == ask_ref else None))
+        parts.append(_purpose_html(p, V, T, src, reverse=False, has_purposes=vhp, ask=ask_quote if p["ref"] == ask_ref else None,
+                                   paragraph_part=c5))
     parts.append(MAIN_CLOSE)
-    rev = [h for h in (_purpose_html(p, T, V, src, reverse=True, has_purposes=checked["target_has_purposes"])
+    rev = [h for h in (_purpose_html(p, T, V, src, reverse=True, has_purposes=checked["target_has_purposes"], paragraph_part=c5)
                        for p in _ordered(checked["reverse_purposes"])) if h]
     if rev:
         head = f"{T}から見た{V}" if checked["target_has_purposes"] else f"{T}が求めている相手"

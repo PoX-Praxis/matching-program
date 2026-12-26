@@ -1,10 +1,24 @@
-# 指示書88【実験】KAORU の PC（GPU 8GB）で、小さいモデルを試す（1 本目：Nemotron Nano 9B v2 Japanese）
+# 指示書88・89【実験】KAORU の PC（GPU 8GB）で、小さいモデルを試す（Nemotron Nano 9B v2 Japanese）
 # 本番の仕組みには入れない。本番の流れ（src/・app.py・scripts/explain_pipeline/）からは呼ばれない。
-# プロンプト・後段・候補・スイッチは explain-v07 と同じ。変えるのはモデルとエンジンだけ。
+# プロンプト・後段・候補・スイッチ・確かめは、選んだ版（config/explain_v07.toml・explain_v08.toml）と同じ。変えるのはモデルとエンジンだけ。
 
 [experiment]
 id = "t88-nemotron-9b-ja-pc"
-base_version = "explain-v07"          # プロンプト・候補・スイッチはこの版のもの（config/explain_v07.toml）
+version = "explain-v07"   # 既定の版（1 回目）。2 回目（指示書89）は py run_t88.py --version explain-v08（または .env の POX_T88_VERSION）
+
+[outputs]
+# 版ごとの出力のフォルダ（local/t88/ の下）。1 回目の出力は残す。すでに記録があるフォルダには書かない
+"explain-v07" = "out"
+"explain-v08" = "out_v08"
+
+[fictional]
+# 架空の組（指示書89 順4・KAORU 決定）。KAORU×PA と同じ回・同じ条件で流す。結果を見て替えない（変えるとテスト 620 が落ちる）
+# synS：KAORU×PA と同じ形（目的のある人 × 目的の欄が無い人 v4）の、ただ一つの架空の組。C5（段落の要素）と v4 の言い方を見る
+# synL：二人とも目的のある人。部品 42・候補 132 で、三つの中で KAORU×PA（部品 57・候補 88）に大きさが近い。人の取り違え（C2）を見る
+pairs = ["synS", "synL"]
+source = "data/explanation_bench/synthetic_v1.json"
+source_sha256 = "018235232543a730603eaad00b43a4b1afe3de413bf76247ccd651f8003eea37"
+versions = ["explain-v08"]  # この版の回でだけ流す（1 回目の explain-v07 には無かった）
 
 [model]
 name = "NVIDIA Nemotron Nano 9B v2 Japanese"
@@ -48,17 +62,9 @@ repeat_penalty = 1.0
 max_tokens = 6144         # 1 回の答えの上限（11-28 の答えは、見積もりで最大 約 2,900 token）
 enable_thinking = false
 
-[prompts]
-# explain-v07 と同じ（ラベル v0.3・選ぶ段 v0.3）
-label_sha256 = "02ec1ca8362431e8caafd0dd59c62e461e532e53ec5632f4d16beb268c7e9f6e"
-select_sha256 = "ea02fa7db399cebb032b890549d11d91d6ccb5ddce7f03539e655a3bc07abc15"
-
-[pipeline]
-cells = "ABC"
-strip_label_words = true
-bound_for_no_purpose = false
+# [prompts]・[pipeline] は書かない：選んだ版の設定から読む（t88_common.load_config）
 
 [grammar]
 # 出力の形（JSON）を、プロンプトの外の文法の縛りで守らせる（指示書76 と同じ考え：項目・並び・ラベルの値だけを縛る。句の長さや中身は縛らない）
 label = "schemas/label_v0.3.schema.json"
-select = "schemas/select_v0.3.schema.json"
+select = "schemas/select_v0.3.schema.json"    # 選ぶ段 v0.4 も答えの形は v0.3 と同じ（項目・並びは変えていない）

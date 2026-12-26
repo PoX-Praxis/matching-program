@@ -96,8 +96,23 @@ def strip_label_words(cfg):
 
 
 def _strip_part(cfg):
-    """版の鍵に足す部分。切のときは何も足さない（切のときの鍵は前と同じ）。入のときだけ別の鍵になる。"""
-    return {"strip_labels": True} if strip_label_words(cfg) else {}
+    """版の鍵に足す部分。切のときは何も足さない（切のときの鍵は前と同じ）。入のときだけ別の鍵になる。
+    取り違えを止める確かめ（指示書89・`[pipeline] guards` に規則の版）も、入のときだけ鍵に入る。"""
+    out = {"strip_labels": True} if strip_label_words(cfg) else {}
+    if guards(cfg):
+        out["guards"] = guards(cfg)
+    return out
+
+
+def guards(cfg):
+    """取り違えを止める機械の確かめ（指示書89）の規則の版。無ければ None（当てない・鍵は前と同じ）。
+    知らない版なら ValueError（コードの規則の版と違う設定で作らない）。"""
+    v = str(cfg["pipeline"].get("guards") or "").strip() or None
+    if v:
+        from . import guards as GD
+        if v != GD.GUARD_VERSION:
+            raise ValueError("知らない確かめの版")
+    return v
 
 
 def model_url(cfg):
@@ -168,7 +183,8 @@ def version_record(cfg, backend, gpu=None, code_commit=None, extra=None):
            "gpu": gpu, "placement": dict(cfg.get("placement") or {}), "generation": decoding(cfg),
            "prompts": {"label": cfg["prompts"]["label_sha256"], "select": cfg["prompts"]["select_sha256"]},
            "cells": cfg["pipeline"]["cells"], "bound_for_no_purpose": bound_for_no_purpose(cfg),
-           "strip_label_words": strip_label_words(cfg), "backend": backend, "config_sha256": cfg.get("_path_sha256"),
+           "strip_label_words": strip_label_words(cfg), **({"guards": guards(cfg)} if guards(cfg) else {}),
+           "backend": backend, "config_sha256": cfg.get("_path_sha256"),
            "code_commit": code_commit, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     rec.update(extra or {})
     return rec

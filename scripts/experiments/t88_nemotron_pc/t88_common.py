@@ -28,13 +28,43 @@ def load_env(path=ENV_FILE):
     return out
 
 
-def load_config(env=None):
+VERSIONS = ("explain-v07", "explain-v08")      # 選べる版（指示書89 順4）。既定は config.toml の [experiment] version（explain-v07）
+
+
+def pick_version(cfg, env, argv=None):
+    """版を選ぶ：--version ＞ .env の POX_T88_VERSION ＞ config.toml の既定。選べる版のほかは止める。"""
+    argv = sys.argv if argv is None else argv
+    v = (argv[argv.index("--version") + 1] if "--version" in argv else "") or (env.get("POX_T88_VERSION") or "").strip() \
+        or cfg["experiment"]["version"]
+    if v not in VERSIONS:
+        die(f"知らない版です: {v}（選べるのは {'・'.join(VERSIONS)}）")
+    return v
+
+
+def load_config(env=None, version=None):
+    """実験の設定。プロンプト・候補・スイッチ・確かめは、選んだ版の設定（config/explain_v07.toml・explain_v08.toml）から読む
+    （本番と同じ値。PC の環境変数では変えない）。変えるのはモデルとエンジンだけ。"""
     env = load_env() if env is None else env
     with open(CONFIG, "rb") as f:
         cfg = tomllib.load(f)
     if (env.get("POX_T88_N_GPU_LAYERS") or "").strip():
         cfg["server"]["n_gpu_layers"] = int(env["POX_T88_N_GPU_LAYERS"])
+    ver = version or cfg["experiment"]["version"]
+    if ver not in VERSIONS:
+        die(f"知らない版です: {ver}")
+    pipeline_path()
+    from explain_pipeline import runtime as RT
+    base = RT.load(version=ver, env={})
+    cfg["experiment"]["version"] = ver
+    cfg["prompts"] = {"label_sha256": base["prompts"]["label_sha256"], "select_sha256": base["prompts"]["select_sha256"]}
+    cfg["pipeline"] = {"cells": base["pipeline"]["cells"], "strip_label_words": RT.strip_label_words(base),
+                       "bound_for_no_purpose": RT.bound_for_no_purpose(base), "guards": RT.guards(base)}
     return cfg
+
+
+def out_dir(cfg):
+    """出力のフォルダ（版ごと）。1 回目（explain-v07）は local/t88/out/、2 回目（explain-v08）は local/t88/out_v08/。"""
+    return os.path.join(LOCAL, cfg["outputs"][cfg["experiment"]["version"]])
 
 
 def model_dir(env):

@@ -115,6 +115,11 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - モデル：非公開のバケット pox-stage3a の models/nemotron-9b-ja-Q4_K_M.gguf（sha256 c6c8c69a…・報告76 と同じ）。入れ物は PC の一式と同じ公式の digest（b1b770d）。sm_75 は PTX をその場で訳す（ドライバ 570 以上が要る）
   - 入力 約 3.8〜5.0k token・出力 約 0.2〜2.8k token。文脈 16384・-ub 256。8GB はぎりぎり（足りなければ -ngl 56）
   - KAORU×PA の入力・出力・画面は local/t88/ だけ
+- [ ] 指示書89 順2〜順4（取り違えを止める機械の確かめ・【実験】Nemotron 9B の 2 回目の準備）は報告して止まった（`docs/reports/89.md`）。マージは KAORU。順5 は KAORU の PC、順6（120b・1 回）は起こす前にもう一度聞く
+  - 確かめ C1〜C5：`scripts/explain_pipeline/guards.py`（規則の版 g89-v1・仕様 §19）。`[pipeline] guards` のある版（explain-v08）だけ。鍵 explain-v08:89bdbfb9…。v07 は前のまま
+  - C1・C2・C4 は ① を落として not_covered、C3 は記録だけ、C4 はラベルの段の後でも組を外す、C5 は表示（`X.PARAGRAPH_PART`）。C2 の値は内容語 2 語・8 字（架空の例で決めた）
+  - 11-28 の 120b のカードを新しい後段に通すと、状態の並び・組の構成は同じ、C1〜C5 は 0（手元 `local/t89/`）
+  - PC の一式は `--version explain-v08` で 2 回目（`local/t88/out_v08/`）。架空の組 synS・synL は固定（テスト 620）
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

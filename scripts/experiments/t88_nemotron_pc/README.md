@@ -51,7 +51,7 @@
 1. リポジトリを最新にする（`git pull`）
 2. このフォルダ（`scripts/experiments/t88_nemotron_pc`）を PowerShell で開く
 3. `py -3.11 -m pip install -r ..\..\..\requirements.txt "huggingface_hub>=2.8"`（3.12 なら `-3.12`）
-4. `.env.example` を `.env` という名前で写す（中身は空のままでよい）
+4. `env.example` を `.env` という名前で写す（中身は空のままでよい）
 
 以下、`py` は手順 3 で使った版（`py -3.11` など）に読み替えてください。
 

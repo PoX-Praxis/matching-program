@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "pair": {"type": "string"},
+          "cell": {"type": "string", "enum": ["A", "B", "C"]},
+          "link": {"type": "string", "enum": ["same_kind", "relational", "partial", "same_interest", "topic_only", "irrelevant",
+                                             "unclear", "resolves", "eases", "worsens", "constrains"]},
+          "basis": {"type": "string", "enum": ["経験", "申告", "資源", "能力"]},
+          "key": {"type": "object", "properties": {"side": {"type": "string"}, "power": {"type": "string"},
+                                                   "availability": {"type": "string"}},
+                  "additionalProperties": false},
+          "missing": {"type": "string"},
+          "counter": {"type": "string"},
+          "fails_if": {"type": "string"}
+        },
+        "required": ["pair", "cell", "link"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["labels"],
+  "additionalProperties": false
+}

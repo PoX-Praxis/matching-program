@@ -1,0 +1,64 @@
+# 指示書88【実験】KAORU の PC（GPU 8GB）で、小さいモデルを試す（1 本目：Nemotron Nano 9B v2 Japanese）
+# 本番の仕組みには入れない。本番の流れ（src/・app.py・scripts/explain_pipeline/）からは呼ばれない。
+# プロンプト・後段・候補・スイッチは explain-v07 と同じ。変えるのはモデルとエンジンだけ。
+
+[experiment]
+id = "t88-nemotron-9b-ja-pc"
+base_version = "explain-v07"          # プロンプト・候補・スイッチはこの版のもの（config/explain_v07.toml）
+
+[model]
+name = "NVIDIA Nemotron Nano 9B v2 Japanese"
+official = "nvidia/NVIDIA-Nemotron-Nano-9B-v2-Japanese"
+revision = "3979dd16634988c34cc3bd911583c51e6a731d10"          # 報告76
+file = "nemotron-9b-ja-Q4_K_M.gguf"
+sha256 = "c6c8c69a363798f2bd0d40dcd68d6ea407d6abfa456f00b02d7e1cee11eed9ec"   # 報告76・バケットの SHA256SUMS と同じ（2026-12-26 に確かめた）
+bytes = 6525626880
+quant = "Q4_K_M"
+bucket = "pox-stage3a"                                           # KAORU の非公開のバケット（報告76 で作ったもの）
+bucket_path = "models/nemotron-9b-ja-Q4_K_M.gguf"
+license = "NVIDIA Nemotron Open Model License（実験では使ってよい。本番に使うときは本文を読み直す）"
+
+[engine]
+name = "llama.cpp"
+commit = "b1b770d90d94cad9e9ea5b993bdbc383a522fb28"              # 報告76 の版（v1.0.0）
+build = 12359
+# 公式の入れ物（PC の一式 deploy/local_inference と同じ digest）。中の CUDA は 12.8。
+# GPU の機械語は sm_86・sm_89・sm_120、PTX は sm_50〜sm_90（sm_75 を含む）。RTX 2070 SUPER（sm_75）は、はじめに PTX を
+# その場で訳す（ドライバは CUDA 12.8 が動く 570 以上が要る。560.94 では動かない見込み）
+image = "ghcr.io/ggml-org/llama.cpp@sha256:a8cf841eef4e9d6ea28bb4d88eea1004032a2bf0d1302bff7b8d2100e801ed16"
+image_tag = "server-cuda12-v1.0.0-b12359-b1b770d"
+port = 8080
+
+[server]
+ctx_size = 16384          # 入力（最大 約 7.5k）＋出力の上限（max_tokens）が入る長さ。注意の層は 4 つだけなので、文脈の置き場は 16k で約 256MB
+parallel = 1
+batch_size = 512
+ubatch_size = 256         # 計算の置き場を小さくする（8GB に収めるため）
+n_gpu_layers = 99         # 全部 GPU。足りなければ .env の POX_T88_N_GPU_LAYERS を 56（出力の層だけ主メモリ）→ 50 … と減らす
+flash_attn = "off"        # 報告76 と同じ
+
+[generation]
+# 報告76（仕様 §17-3）と同じ。考える機能は切る
+temperature = 0.0
+top_k = 1
+top_p = 1.0
+min_p = 0.0
+seed = 0
+repeat_penalty = 1.0
+max_tokens = 6144         # 1 回の答えの上限（11-28 の答えは、見積もりで最大 約 2,900 token）
+enable_thinking = false
+
+[prompts]
+# explain-v07 と同じ（ラベル v0.3・選ぶ段 v0.3）
+label_sha256 = "02ec1ca8362431e8caafd0dd59c62e461e532e53ec5632f4d16beb268c7e9f6e"
+select_sha256 = "ea02fa7db399cebb032b890549d11d91d6ccb5ddce7f03539e655a3bc07abc15"
+
+[pipeline]
+cells = "ABC"
+strip_label_words = true
+bound_for_no_purpose = false
+
+[grammar]
+# 出力の形（JSON）を、プロンプトの外の文法の縛りで守らせる（指示書76 と同じ考え：項目・並び・ラベルの値だけを縛る。句の長さや中身は縛らない）
+label = "schemas/label_v0.3.schema.json"
+select = "schemas/select_v0.3.schema.json"

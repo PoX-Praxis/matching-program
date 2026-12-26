@@ -109,6 +109,11 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 後段：「〜ではなく」「〜でなく」で終わる句は形だけで見て「文からは分からないこと」に並べない（11-28 のカードで各画面 1 つ外れた）
   - 11-28 のラベルの段の出力は残っていない（本番はカードと数だけ）。順2 の道は（ア'）：同じジョブでラベルの段を同じ条件で走らせ直し、記録の数で 11-28 と同じか確かめる案。費用の上限 2 ドルのため動き出してから 24 分で止める
   - 指示書85 は PR #236 でマージ済み（2026-12-01）。本番の承認の記録：承認済み 0・申請中 1（表示のフラグが allowlist だった時期のもの）
+- [ ] 指示書88 順1（【実験】PC の GPU 8GB で Nemotron Nano 9B v2 Japanese）は報告して止まった（`docs/reports/88.md`）。順2 は KAORU が PC で README の順に行う
+  - 一式は `scripts/experiments/t88_nemotron_pc/`（本番の流れからは呼ばれない。テスト 613）。プロンプト・候補・後段は explain-v07 と同じ。推論先だけ LocalHttp を継いで、enable_thinking=false・報告76 の生成の設定・段ごとの JSON スキーマ
+  - モデル：非公開のバケット pox-stage3a の models/nemotron-9b-ja-Q4_K_M.gguf（sha256 c6c8c69a…・報告76 と同じ）。入れ物は PC の一式と同じ公式の digest（b1b770d）。sm_75 は PTX をその場で訳す（ドライバ 570 以上が要る）
+  - 入力 約 3.8〜5.0k token・出力 約 0.2〜2.8k token。文脈 16384・-ub 256。8GB はぎりぎり（足りなければ -ngl 56）
+  - KAORU×PA の入力・出力・画面は local/t88/ だけ
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

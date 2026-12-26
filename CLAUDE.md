@@ -122,6 +122,10 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - C1・C2・C4 は ① を落として not_covered、C3 は記録だけ、C4 はラベルの段の後でも組を外す、C5 は表示（`X.PARAGRAPH_PART`）。C2 の値は内容語 2 語・8 字（架空の例で決めた）
   - 11-28 の 120b のカードを新しい後段に通すと、状態の並び・組の構成は同じ、C1〜C5 は 0（手元 `local/t89/`）
   - PC の一式は `--version explain-v08` で 2 回目（`local/t88/out_v08/`）。架空の組 synS・synL は固定（テスト 620）
+- [ ] 指示書90 順1（正解つきの架空の組の対応表・費用 0）は報告して止まった（`docs/reports/90.md`）。マージ・対応・合格の線は KAORU。順3（ラベル v0.4）には進まない
+  - 表 `data/explanation_bench/synthetic_v1_r2_candidates_v1.json`（作り直しは `scripts/t90_r2_candidates.py --check`・テスト 622・623）。札は r2 のまま写した
+  - 60 組を覆うのは synL・synM・synS10（案）：1つ 22・文の一部 1・複数 12・なし 25。既存の synS は 2 組だけ（P6 が v4 で与え像が無い）
+  - synthetic.py は P4 の目的の種類（共鳴）を渡さず補完になる（案 synM_kyomei で 5 組に候補）。相手の文の置き場所は r1 の札で決まる
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

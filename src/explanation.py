@@ -177,14 +177,20 @@ def kind_mark(purpose_kind, element):
 # 「外すもの」を決めるのと同じ）を、説明の流れの入口（src/explain_service.py）が入れる。入っていなければ見分けない（並べたまま）
 NEGATION_CHECK = None
 _NEG_CACHE = {}
+# 決まった表層の形（指示書86 §2-5）：「〜ではなく」「〜でなく」で終わる句。意味の判断はせず、形だけで見る
+# （今ある機械の検出は節の述語の否定だけを見るので、この形を外せなかった。報告85）
+NEG_SURFACE = re.compile(r"(?:ではなく|でなく)[、，,。．\s]*$")
 
 
 def negated_phrase(text):
-    """求めの句が否定の句か（指示書85 §2-7）。新しい判断は足さない。検出が無い・使えないときは False。"""
+    """求めの句が否定の句か（指示書85 §2-7・指示書86 §2-5）。「〜ではなく」「〜でなく」で終わる句（形だけ）と、
+    今ある機械の否定の検出（説明の流れの入口が入れる）。新しい判断は足さない。検出が無い・使えないときは形だけで見る。"""
+    t = str(text or "")
+    if NEG_SURFACE.search(t):
+        return True
     f = NEGATION_CHECK
     if f is None:
         return False
-    t = str(text or "")
     if t not in _NEG_CACHE:
         try:
             _NEG_CACHE[t] = bool(f(t))

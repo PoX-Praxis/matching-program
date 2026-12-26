@@ -2,7 +2,7 @@
 モデルは動かさない。架空の人だけ。
 
 609 プロンプト：sha・v0.3 がもと（v0.3 の本文はそのまま残る）・決まり 6〜12（指示書89 §2-1 の内容語の一文を含む）・例 1〜3（悪い例・良い例）・置き場所の印が同じ
-610 版：explain-v08 は選ぶ段のプロンプトと版の名前だけが v07 と違う。v07 の鍵は前のまま。本番の既定は explain-v07 のまま。
+610 版：explain-v08 は選ぶ段のプロンプト・取り違えの確かめ（指示書89）・版の名前だけが v07 と違う。v07 の鍵は前のまま。本番の既定は explain-v07 のまま。
     流れで選ぶ段に v0.4 が渡る
 611 例とお手本に KAORU・PA の文が入っていない（手元に写しがあるときだけ 8 字で照合）
 612 §2-5：「〜ではなく」「〜でなく」で終わる句は、「文からは分からないこと」に並べない（形だけで見る）
@@ -65,8 +65,10 @@ def test_t610_version_v08(monkeypatch):
     k8 = RT.version_key(v08, X.SCHEMA_VERSION, X.RELATION_RULE_VERSION)
     assert k7.startswith("explain-v07:331fa7d5") and k8.startswith("explain-v08:") and k7 != k8
     assert v08["prompts"] == {"label_sha256": v07["prompts"]["label_sha256"], "select_sha256": PR.SELECT_SHA256_V04}
-    for sec in ("model", "engine", "generation", "pipeline", "hf_jobs"):                              # 違いは選ぶ段だけ
+    for sec in ("model", "engine", "generation", "hf_jobs"):                                          # 違いは選ぶ段と
         assert v07[sec] == v08[sec], sec
+    assert {k: v for k, v in v08["pipeline"].items() if k != "guards"} == v07["pipeline"]             # 確かめ（指示書89）だけ
+    assert RT.guards(v08) == "g89-v1" and RT.guards(v07) is None
     assert RT.strip_label_words(v08) and RT.cells(v08) == ("A", "B", "C") and not RT.bound_for_no_purpose(v08)
     assert RT.version_record(v08, "hf_jobs")["prompts"]["select"] == PR.SELECT_SHA256_V04
     monkeypatch.setenv(RT.VERSION_ENV, "explain-v08")

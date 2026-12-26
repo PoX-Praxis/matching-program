@@ -48,6 +48,15 @@ def _negated(text):
 
 X.NEGATION_CHECK = _negated
 
+
+def _paragraph_part():
+    """いまの版に、取り違えを止める確かめ（指示書89。C5 を含む）があるか。表示の側の C5 が使う。"""
+    from explain_pipeline import runtime as RT
+    return bool(RT.guards(runtime()))
+
+
+X.PARAGRAPH_PART = _paragraph_part
+
 BACKENDS = ("hf_jobs", "local_http")
 BACKEND_ENV = "POX_EXPLAIN_BACKEND"
 ENDPOINT_ENV, ENDPOINT_KEY_ENV = "POX_EXPLAIN_ENDPOINT", "POX_EXPLAIN_ENDPOINT_KEY"
@@ -222,7 +231,7 @@ def make_pair(a, b, ctx, ep, cfg):
     out, rec = RN.run_pair(spec, ep, direction_parallel=False, max_tokens=int(cfg["generation"]["max_tokens"]), origin=t0,
                            clock=time.time, cells=RT.cells(cfg), label_sha=cfg["prompts"]["label_sha256"],
                            select_sha=cfg["prompts"]["select_sha256"], bound_for_no_purpose=RT.bound_for_no_purpose(cfg),
-                           strip_label_words=RT.strip_label_words(cfg))
+                           strip_label_words=RT.strip_label_words(cfg), guards=RT.guards(cfg))
     errors = [q["error"] for q in rec["requests"] if q["error"]]
     if errors:
         return {"status": "pending", "reason": errors[0]}          # 推論先に届かない・切れた：予定に残す
@@ -547,6 +556,9 @@ def drawn(a, b, ctx, cfg, label_outputs=None):
     mat = {"F": F, "META": META, "atoms": atoms, "cands": cands}
     if label_outputs is not None:
         labels = CK.check_labels(label_outputs, cands, {x["id"]: x for x in atoms})
+        if RT.guards(cfg):                                  # 指示書89 の C4（流れと同じに、否定の句だけの組を外してから描く）
+            from explain_pipeline import guards as GD
+            labels, _ = GD.filter_labels(labels, {x["id"]: x for x in atoms}, F)
         ssha = cfg["prompts"]["select_sha256"]
         sp, _, _ = PR.select_prompts(atoms, labels, F, META, (), file=PR.select_file(ssha), sha=ssha)
         d["select_prompts"] = {k: {"sha256": _sha(v), "chars": len(v), "lines": _line_hashes(v)} for k, v in sp.items()}
@@ -631,7 +643,7 @@ def replay(a, b, ctx, expected, outputs, source_sha256=None, store_it=False, db_
     res_out, rec = RN.run_pair(spec, ep, max_tokens=int(cfg["generation"]["max_tokens"]), cells=RT.cells(cfg),
                                label_sha=cfg["prompts"]["label_sha256"], select_sha=cfg["prompts"]["select_sha256"],
                                bound_for_no_purpose=RT.bound_for_no_purpose(cfg),
-                           strip_label_words=RT.strip_label_words(cfg))
+                           strip_label_words=RT.strip_label_words(cfg), guards=RT.guards(cfg))
     if ep.i != 4:
         out.update(same=False, diffs=[{"kind": "出力の数", "used": ep.i}])
         return out

@@ -122,6 +122,10 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - C1・C2・C4 は ① を落として not_covered、C3 は記録だけ、C4 はラベルの段の後でも組を外す、C5 は表示（`X.PARAGRAPH_PART`）。C2 の値は内容語 2 語・8 字（架空の例で決めた）
   - 11-28 の 120b のカードを新しい後段に通すと、状態の並び・組の構成は同じ、C1〜C5 は 0（手元 `local/t89/`）
   - PC の一式は `--version explain-v08` で 2 回目（`local/t88/out_v08/`）。架空の組 synS・synL は固定（テスト 620）
+- [ ] 指示書90（正解つきの架空の組・ラベル v0.4）。順1 の対応表は KAORU の決定（2026-12-27）を入れて作り直した（`docs/reports/90.md` §7・#241）
+  - 表 `data/explanation_bench/synthetic_v1_r2_candidates_v1.json`（sha256 6d5f9435…で固定。作り直しは `scripts/t90_r2_candidates.py --check`・テスト 622〜624）。札は r2 のまま写した
+  - 覆う組は synL・synM_kyomei・synS10（`synthetic.all_pairs()`。`pairs()` の 3 組は前のまま）。synS は参考
+  - 採点は 39 組（関係あり 12・関係ない 27）。候補なし 17・参考 4（S27・S32・S47・S57）は外す。合格の線は言い過ぎ 1 割以下・見つける力 半分以上
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

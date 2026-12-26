@@ -1,0 +1,12 @@
+# sha256 で確かめるファイルは、取り出すとき・入れるときに改行を変えない（指示書89 追補）。
+# Windows の core.autocrlf=true でも、リポジトリと同じバイト（同じ sha256）で取り出される。
+# -text は「改行を変換しない」だけ。差分（diff）はいつもどおり見られる。中身は変えていない。
+docs/prompts/** -text
+data/** -text
+config/** -text
+docs/prereg/** -text
+docs/instructions/** -text
+docs/match_tables_*.md -text
+docs/answer_principle_v1.md -text
+scripts/experiments/t88_nemotron_pc/config.toml -text
+scripts/experiments/t88_nemotron_pc/schemas/** -text

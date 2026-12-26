@@ -116,6 +116,8 @@ py fetch_input.py
 
 1 回目と同じモデル・入れ物・入力で、版だけを explain-v08 にして **1 回だけ** 作ります。1 回目の出力（`local/t88/out/`・`local/t88/screens/`）は消さずに残します。
 
+- 改行：sha256 で確かめるファイル（プロンプト・架空の組・設定など）は、リポジトリの `.gitattributes` で改行を変えずに取り出すようにした（Windows の CRLF の変換で sha256 が変わり、run_t88.py が止まった件。指示書89 追補）
+
 1. リポジトリを最新にする：`cd $HOME\pox-t88` → `git pull`
 2. サーバーを起動して確かめる：`py start_server.py` → `py check_server.py`（§5 と同じ。入力 `local/t88/input.json` は 1 回目のものをそのまま使う）
 3. 作る：`py run_t88.py --version explain-v08`

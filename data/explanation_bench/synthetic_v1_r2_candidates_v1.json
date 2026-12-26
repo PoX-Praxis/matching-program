@@ -1,5 +1,5 @@
 {
- "_note": "指示書90 順1 の対応表（2026-12-27 Claude 作成・機械で作った）。架空の文だけ。正解の札は r2 のまま写した（付け直していない）。status が「1つ」でないものは決めていない（KAORU が決める）。作り直しは scripts/t90_r2_candidates.py",
+ "_note": "指示書90 の対応表（2026-12-27 Claude 作成・機械で作った）。架空の文だけ。正解の札は r2 のまま写した（付け直していない）。順3 で KAORU の決定（覆う組・採点の決まり・合格の線）を入れて作り直した。作り直しは scripts/t90_r2_candidates.py",
  "version": "r2-cand-v1",
  "source": {
   "synthetic": {
@@ -14,34 +14,75 @@
    "version": "explain-v08",
    "cells": "ABC",
    "label_prompt_sha256": "02ec1ca8362431e8caafd0dd59c62e461e532e53ec5632f4d16beb268c7e9f6e",
-   "made_by": "scripts/explain_pipeline（fields.pair_fields → atoms.build_atoms → prompts.label_prompts）",
-   "code_commit_at_build": "c8739fa2fe1246ec6d53746af646d91624b13367"
+   "made_by": "scripts/explain_pipeline（synthetic.all_pairs → fields.pair_fields → atoms.build_atoms → prompts.label_prompts）"
   }
  },
  "keys": {
+  "cover": "採点に使う組（synL・synM_kyomei・synS10 のどれか）",
   "in": "組の番号 → その組での当てはめ",
   "need_who": "求める側（A＝一人目・B＝二人目）。A の求めは N_by_O、B の求めは O_by_N",
   "placed": "相手の文を置いた欄（synthetic.py が r1 の札で決める：R3→持っているもの、R4・判断できない→関心、ほか→与え像）",
-  "candidates": "ラベルの段の候補（cid はその組のラベルのプロンプトの番号。left＝求めの部品、right＝相手の文の部品）",
+  "candidates": "ラベルの段の候補（cid は explain-v08 のラベルのプロンプトの番号。left＝求めの部品、right＝相手の文の部品）",
   "status": "1つ／1つ（文の一部）／複数／なし",
-  "why": "1つ でないときの理由（決めていない）"
+  "score": "採点の扱い（class＝r2 の札の対応・scored＝採点に入れるか）"
+ },
+ "scoring": {
+  "decided": "KAORU 2026-12-27（報告90 §6 の 6 つを承認）",
+  "relation_labels": [
+   "same_kind",
+   "relational",
+   "partial",
+   "resolves"
+  ],
+  "relation_labels_kyomei_extra": [
+   "same_interest"
+  ],
+  "r2_relation": [
+   "R1",
+   "R2",
+   "R3"
+  ],
+  "r2_relation_kyomei_extra": [
+   "R4"
+  ],
+  "r2_unrelated": "説明できない（関係ありのラベル以外は、関係ない）",
+  "multi": "関係ありの組は、候補のどれか一つに関係ありのラベルがあれば見つけた。説明できないの組は、どれか一つに関係ありのラベルがあれば言い過ぎ",
+  "partial_sentence": "文の一部だけが候補に残る組は、残る部分に同じ札を当てる",
+  "none": "候補が無い組は、ラベルの段の採点から外す。画面の ① の根拠に出ていないかは確かめる",
+  "reference": [
+   "S27",
+   "S32",
+   "S47",
+   "S57"
+  ],
+  "lines": {
+   "overclaim": "説明できないの組のうち、関係ありと言った割合が 10% 以下（こちらを重く見る）",
+   "find": "関係ありの組のうち、関係ありと読めた割合が 50% 以上",
+   "overclaim_max": 0.1,
+   "find_min": 0.5
+  },
+  "scored_pairs": {
+   "関係あり": 12,
+   "関係ない": 27
+  }
  },
  "cover": {
   "to_cover_60": [
    "synL",
-   "synM",
+   "synM_kyomei",
    "synS10"
   ],
   "covered": 60,
   "status_in_cover": {
-   "1つ": 22,
-   "なし": 25,
-   "複数": 12,
-   "1つ（文の一部）": 1
+   "1つ": 24,
+   "なし": 20,
+   "複数": 14,
+   "1つ（文の一部）": 2
   },
   "specs": {
    "synL": {
-    "how": "既存（scripts/explain_pipeline/synthetic.py の PLAN）",
+    "how": "synthetic.py の PLAN（P1 × P2・10 文ずつ）",
+    "use": "採点",
     "pairs": [
      "S01",
      "S02",
@@ -87,8 +128,9 @@
     "candidates_with_r2": 20,
     "candidates_without_r2": 112
    },
-   "synM": {
-    "how": "既存（scripts/explain_pipeline/synthetic.py の PLAN）",
+   "synM_kyomei": {
+    "how": "synthetic.py の EXTRA（P3 × P4・10 文ずつ。目的の種類を synthetic_v1 のとおり渡す：P4 は共鳴）",
+    "use": "採点",
     "pairs": [
      "S21",
      "S22",
@@ -113,12 +155,13 @@
     ],
     "n": 20,
     "status": {
-     "複数": 2,
-     "1つ": 7,
-     "なし": 11
+     "複数": 4,
+     "1つ": 9,
+     "なし": 6,
+     "1つ（文の一部）": 1
     },
     "atoms": 37,
-    "candidates": 42,
+    "candidates": 63,
     "cells": {
      "N_by_O": {
       "A": 18,
@@ -126,43 +169,17 @@
       "C": 0
      },
      "O_by_N": {
-      "A": 15,
+      "A": 36,
       "B": 0,
       "C": 3
      }
     },
-    "candidates_with_r2": 11,
-    "candidates_without_r2": 31
-   },
-   "synS": {
-    "how": "既存（scripts/explain_pipeline/synthetic.py の PLAN）。2 文ずつ。二人目（P6）は v4 の形で与え像の欄が無く、P5 の求めへの相手の文 S41・S42 は入力に入らない",
-    "pairs": [
-     "S51",
-     "S52"
-    ],
-    "n": 2,
-    "status": {
-     "1つ": 2
-    },
-    "atoms": 11,
-    "candidates": 19,
-    "cells": {
-     "N_by_O": {
-      "A": 6,
-      "B": 2,
-      "C": 3
-     },
-     "O_by_N": {
-      "A": 4,
-      "B": 2,
-      "C": 2
-     }
-    },
-    "candidates_with_r2": 2,
-    "candidates_without_r2": 17
+    "candidates_with_r2": 18,
+    "candidates_without_r2": 45
    },
    "synS10": {
-    "how": "案（コードに無い）：P5 × P6 を 10 文ずつ。二人とも v5 の形。synthetic.py の person をそのまま呼ぶ",
+    "how": "synthetic.py の EXTRA（P5 × P6・10 文ずつ。二人とも v5 の形）",
+    "use": "採点",
     "pairs": [
      "S41",
      "S42",
@@ -209,53 +226,33 @@
     "candidates_with_r2": 16,
     "candidates_without_r2": 62
    },
-   "synM_kyomei": {
-    "how": "案（コードに無い）：synM の P4 の目的の種類を、synthetic_v1 のとおり共鳴にしたもの",
+   "synS": {
+    "how": "synthetic.py の PLAN（P5 × P6・2 文ずつ・二人目は v4）。参考。二人目に与え像の欄が無く、S41・S42 は入力に入らない",
+    "use": "参考",
     "pairs": [
-     "S21",
-     "S22",
-     "S23",
-     "S24",
-     "S25",
-     "S26",
-     "S27",
-     "S28",
-     "S29",
-     "S30",
-     "S31",
-     "S32",
-     "S33",
-     "S34",
-     "S35",
-     "S36",
-     "S37",
-     "S38",
-     "S39",
-     "S40"
+     "S51",
+     "S52"
     ],
-    "n": 20,
+    "n": 2,
     "status": {
-     "複数": 4,
-     "1つ": 9,
-     "なし": 6,
-     "1つ（文の一部）": 1
+     "1つ": 2
     },
-    "atoms": 37,
-    "candidates": 63,
+    "atoms": 11,
+    "candidates": 19,
     "cells": {
      "N_by_O": {
-      "A": 18,
-      "B": 6,
-      "C": 0
+      "A": 6,
+      "B": 2,
+      "C": 3
      },
      "O_by_N": {
-      "A": 36,
-      "B": 0,
-      "C": 3
+      "A": 4,
+      "B": 2,
+      "C": 2
      }
     },
-    "candidates_with_r2": 18,
-    "candidates_without_r2": 45
+    "candidates_with_r2": 2,
+    "candidates_without_r2": 17
    }
   }
  },
@@ -275,12 +272,25 @@
     "reason": "経験・同じ役割（工程の担当）",
     "sub": "経験"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係あり",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.1",
      "other_atoms": [
       {
@@ -319,12 +329,25 @@
     "basis": "P3",
     "reason": "書類づくりの手伝いは、加工の工程を担う役割の隣"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.2",
      "other_atoms": [
       {
@@ -363,12 +386,25 @@
     "basis": "関門",
     "reason": "食べ歩く・探す（消費・探索）"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
     "synL": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.3",
      "other_atoms": [
       {
@@ -392,7 +428,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.3#1：消費、B.offer.3#2：探す・募集する）"
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.3#1：消費、B.offer.3#2：探す・募集する）。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -410,12 +446,25 @@
     "basis": "",
     "reason": "無関係"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.4",
      "other_atoms": [
       {
@@ -454,12 +503,25 @@
     "basis": "関門",
     "reason": "希望（〜したいと思っている）"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
     "synL": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.5",
      "other_atoms": [
       {
@@ -485,7 +547,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.5#1：希望・学ぶ側、B.offer.5#2：希望・気持ち・後悔・評価）"
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.5#1：希望・学ぶ側、B.offer.5#2：希望・気持ち・後悔・評価）。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -504,12 +566,25 @@
     "reason": "経験・同じ役割（通販と小売での販路）",
     "sub": "経験"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係あり",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.6",
      "other_atoms": [
       {
@@ -544,7 +619,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -562,12 +637,25 @@
     "basis": "P3",
     "reason": "商品の紹介は、販路を広げる役割の一部（部分の候補）"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.7",
      "other_atoms": [
       {
@@ -606,12 +694,25 @@
     "basis": "P1",
     "reason": "車と保管庫は資源。販路を広げる役割に応えない"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.state.have",
      "other_atoms": [
       {
@@ -650,12 +751,25 @@
     "basis": "P4",
     "reason": "関心の文は、役割の要素に応えない"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
     "synL": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.interest.1",
      "other_atoms": [
       {
@@ -668,7 +782,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -686,12 +800,25 @@
     "basis": "",
     "reason": "無関係（趣味）"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.8",
      "other_atoms": [
       {
@@ -726,7 +853,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -745,12 +872,25 @@
     "reason": "経験・同じ役割（学習教室の運営）",
     "sub": "経験"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係あり",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.1",
      "other_atoms": [
       {
@@ -785,7 +925,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -803,12 +943,25 @@
     "basis": "P3",
     "reason": "宿題を見るのは、運営の役割の隣"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.2",
      "other_atoms": [
       {
@@ -847,12 +1000,25 @@
     "basis": "P4",
     "reason": "関心の文は、役割の要素に応えない"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
     "synL": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "A.interest.1",
      "other_atoms": [
       {
@@ -872,7 +1038,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -890,12 +1056,25 @@
     "basis": "",
     "reason": "無関係"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.3",
      "other_atoms": [
       {
@@ -934,12 +1113,25 @@
     "basis": "",
     "reason": "本人の経験だが、役割ではない"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.4",
      "other_atoms": [
       {
@@ -974,7 +1166,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -993,12 +1185,25 @@
     "reason": "資源・同じ種類（場所を提供できる）。条件「平日の午後なら」を保つ",
     "sub": "所有"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係あり",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "A.state.have",
      "other_atoms": [
       {
@@ -1033,7 +1238,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -1053,12 +1258,25 @@
     "reason": "集会所の利用の受付ができる＝場所を使わせる権限があり、実際に貸し出せる。資源とみる（KAORU が決定）",
     "sub": "使える立場"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係あり",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "A.state.have",
      "other_atoms": [
       {
@@ -1093,7 +1311,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -1111,12 +1329,25 @@
     "basis": "型",
     "reason": "関心の文は、資源の要素に応えない"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
     "synL": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "A.interest.2",
      "other_atoms": [
       {
@@ -1129,7 +1360,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -1147,12 +1378,25 @@
     "basis": "",
     "reason": "無関係"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synL": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.5",
      "other_atoms": [
       {
@@ -1191,12 +1435,25 @@
     "basis": "関門",
     "reason": "希望（将来は〜したい）"
    },
+   "cover": "synL",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
     "synL": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.6",
      "other_atoms": [
       {
@@ -1211,7 +1468,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.offer.6#1：希望）"
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.offer.6#1：希望）。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -1230,53 +1487,25 @@
     "reason": "経験・同じ種類（撮影し手順書と動画にまとめた＝記録）",
     "sub": "経験"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係あり",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "A",
-     "need_fields": [
-      "A.necessity.p1.1-1"
-     ],
-     "placed": "B.offer.1",
-     "other_atoms": [
-      {
-       "id": "B.offer.1#1",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "工場の研削作業を撮影し"
-      },
-      {
-       "id": "B.offer.1#2",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "手順書と動画の教材にまとめてきました"
-      }
-     ],
-     "candidates": [
-      {
-       "cid": "C007",
-       "dir": "N_by_O",
-       "cell": "A",
-       "left": "A.necessity.p1.1-1#1",
-       "right": "B.offer.1#1"
-      },
-      {
-       "cid": "C008",
-       "dir": "N_by_O",
-       "cell": "A",
-       "left": "A.necessity.p1.1-1#1",
-       "right": "B.offer.1#2"
-      }
-     ],
-     "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
-    },
     "synM_kyomei": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.1",
      "other_atoms": [
       {
@@ -1311,7 +1540,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -1329,39 +1558,25 @@
     "basis": "P3",
     "reason": "撮影と編集の手伝いは、記録する役割の一部（部分の候補）"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "A",
-     "need_fields": [
-      "A.necessity.p1.1-1"
-     ],
-     "placed": "B.offer.2",
-     "other_atoms": [
-      {
-       "id": "B.offer.2#1",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "動画の撮影と編集なら、休日に手伝える"
-      }
-     ],
-     "candidates": [
-      {
-       "cid": "C009",
-       "dir": "N_by_O",
-       "cell": "A",
-       "left": "A.necessity.p1.1-1#1",
-       "right": "B.offer.2#1"
-      }
-     ],
-     "status": "1つ",
-     "why": ""
-    },
     "synM_kyomei": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.2",
      "other_atoms": [
       {
@@ -1400,42 +1615,25 @@
     "basis": "",
     "reason": "見る（消費）。記録する（制作）と述語の種類が違う"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
-    "synM": {
-     "need_who": "A",
-     "need_fields": [
-      "A.necessity.p1.1-1"
-     ],
-     "placed": "B.offer.3",
-     "other_atoms": [
-      {
-       "id": "B.offer.3#1",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [
-        "消費"
-       ],
-       "text": "職人の手仕事の映像を見るのが好きで"
-      },
-      {
-       "id": "B.offer.3#2",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [
-        "探す・募集する"
-       ],
-       "text": "よく動画サイトで探している"
-      }
-     ],
-     "candidates": [],
-     "status": "なし",
-     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.3#1：消費、B.offer.3#2：探す・募集する）"
-    },
     "synM_kyomei": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.3",
      "other_atoms": [
       {
@@ -1459,7 +1657,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.3#1：消費、B.offer.3#2：探す・募集する）"
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.3#1：消費、B.offer.3#2：探す・募集する）。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -1477,39 +1675,25 @@
     "basis": "",
     "reason": "無関係"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "A",
-     "need_fields": [
-      "A.necessity.p1.1-1"
-     ],
-     "placed": "B.offer.4",
-     "other_atoms": [
-      {
-       "id": "B.offer.4#1",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "保険の営業を長く続けてきた"
-      }
-     ],
-     "candidates": [
-      {
-       "cid": "C010",
-       "dir": "N_by_O",
-       "cell": "A",
-       "left": "A.necessity.p1.1-1#1",
-       "right": "B.offer.4#1"
-      }
-     ],
-     "status": "1つ",
-     "why": ""
-    },
     "synM_kyomei": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.4",
      "other_atoms": [
       {
@@ -1548,40 +1732,25 @@
     "basis": "P4",
     "reason": "学んだ・関心の文。記録する役割の要素に応えない"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
-    "synM": {
-     "need_who": "A",
-     "need_fields": [
-      "A.necessity.p1.1-1"
-     ],
-     "placed": "B.interest.1",
-     "other_atoms": [
-      {
-       "id": "B.interest.1#1",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [
-        "学ぶ側"
-       ],
-       "text": "大学で産業史を学び"
-      },
-      {
-       "id": "B.interest.1#2",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "技術がどう伝わってきたかに関心がある"
-      }
-     ],
-     "candidates": [],
-     "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
-    },
     "synM_kyomei": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.interest.1",
      "other_atoms": [
       {
@@ -1603,7 +1772,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -1621,38 +1790,25 @@
     "basis": "",
     "reason": "同じ関心（技の継承）。補完の目的なので、R4 だけでは画面に出さない"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
-    "synM": {
-     "need_who": "A",
-     "need_fields": [
-      "A.necessity.p1.1-2"
-     ],
-     "placed": "B.interest.2",
-     "other_atoms": [
-      {
-       "id": "B.interest.2#1",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "伝統工芸の後継者が減っていることが気になっていて"
-      },
-      {
-       "id": "B.interest.2#2",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "技の継承に関心がある"
-      }
-     ],
-     "candidates": [],
-     "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
-    },
     "synM_kyomei": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.interest.2",
      "other_atoms": [
       {
@@ -1672,7 +1828,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -1691,31 +1847,25 @@
     "basis": "P2",
     "reason": "弟子を育ててきた（経験）。関心は書いていない（同じ領域の行いの候補）"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "参考（置き場所が r1 の札で決まり、文の形と違う。決定 5）"
+   },
    "in": {
-    "synM": {
-     "need_who": "A",
-     "need_fields": [
-      "A.necessity.p1.1-2"
-     ],
-     "placed": "B.interest.3",
-     "other_atoms": [
-      {
-       "id": "B.interest.3#1",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "金型の職人として、四十年間で十人以上の弟子を育ててきた"
-      }
-     ],
-     "candidates": [],
-     "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
-    },
     "synM_kyomei": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.interest.3",
      "other_atoms": [
       {
@@ -1728,7 +1878,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -1746,39 +1896,25 @@
     "basis": "対象",
     "reason": "比べるのが好き。別の関心"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "A",
-     "need_fields": [
-      "A.necessity.p1.1-2"
-     ],
-     "placed": "B.offer.5",
-     "other_atoms": [
-      {
-       "id": "B.offer.5#1",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "工場の機械の値段や性能を比べるのが好きだ"
-      }
-     ],
-     "candidates": [
-      {
-       "cid": "C017",
-       "dir": "N_by_O",
-       "cell": "A",
-       "left": "A.necessity.p1.1-2#1",
-       "right": "B.offer.5#1"
-      }
-     ],
-     "status": "1つ",
-     "why": ""
-    },
     "synM_kyomei": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.5",
      "other_atoms": [
       {
@@ -1817,39 +1953,25 @@
     "basis": "",
     "reason": "無関係"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "A",
-     "need_fields": [
-      "A.necessity.p1.1-2"
-     ],
-     "placed": "B.offer.6",
-     "other_atoms": [
-      {
-       "id": "B.offer.6#1",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "海外旅行の計画を立てるのが得意だ"
-      }
-     ],
-     "candidates": [
-      {
-       "cid": "C018",
-       "dir": "N_by_O",
-       "cell": "A",
-       "left": "A.necessity.p1.1-2#1",
-       "right": "B.offer.6#1"
-      }
-     ],
-     "status": "1つ",
-     "why": ""
-    },
     "synM_kyomei": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.6",
      "other_atoms": [
       {
@@ -1888,38 +2010,25 @@
     "basis": "対象",
     "reason": "物を大切に使う関心。技の継承とは別の領域"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
-    "synM": {
-     "need_who": "A",
-     "need_fields": [
-      "A.necessity.p1.1-2"
-     ],
-     "placed": "B.interest.4",
-     "other_atoms": [
-      {
-       "id": "B.interest.4#1",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "ものづくりは苦手だが"
-      },
-      {
-       "id": "B.interest.4#2",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "作られた物を長く大切に使うことに関心がある"
-      }
-     ],
-     "candidates": [],
-     "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
-    },
     "synM_kyomei": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.interest.4",
      "other_atoms": [
       {
@@ -1939,7 +2048,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -1957,31 +2066,26 @@
     "basis": "",
     "reason": "同じ関心（地域の昔の暮らしの記録）"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係あり",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves",
+     "same_interest"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "B",
-     "need_fields": [
-      "B.necessity.p1.1-1"
-     ],
-     "placed": "A.interest.1",
-     "other_atoms": [
-      {
-       "id": "A.interest.1#1",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "祖父母から聞いた戦前の町の話を、ノートに書きとめておくことに関心がある"
-      }
-     ],
-     "candidates": [],
-     "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。P4 の目的の種類は synthetic_v1 では共鳴だが、synthetic.py が種類を渡さず、規則（欠かせない要素が無く、関心の型の要素も無い）で補完になる。関心は共鳴の目的のときだけ候補にする"
-    },
     "synM_kyomei": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "共鳴",
      "placed": "A.interest.1",
      "other_atoms": [
       {
@@ -2021,31 +2125,26 @@
     "basis": "P2",
     "reason": "写真の収集と整理（経験）。関心は書いていない（同じ領域の行いの候補）"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves",
+     "same_interest"
+    ],
+    "scored": false,
+    "out": "参考（置き場所が r1 の札で決まり、文の形と違う。決定 5）"
+   },
    "in": {
-    "synM": {
-     "need_who": "B",
-     "need_fields": [
-      "B.necessity.p1.1-1"
-     ],
-     "placed": "A.interest.2",
-     "other_atoms": [
-      {
-       "id": "A.interest.2#1",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "郷土史の会で、古い写真の収集と整理を十年続けてきた"
-      }
-     ],
-     "candidates": [],
-     "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。P4 の目的の種類は synthetic_v1 では共鳴だが、synthetic.py が種類を渡さず、規則（欠かせない要素が無く、関心の型の要素も無い）で補完になる。関心は共鳴の目的のときだけ候補にする"
-    },
     "synM_kyomei": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "共鳴",
      "placed": "A.interest.2",
      "other_atoms": [
       {
@@ -2084,40 +2183,26 @@
     "basis": "対象",
     "reason": "戦国の武将。地域の暮らしとは別の領域"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves",
+     "same_interest"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "B",
-     "need_fields": [
-      "B.necessity.p1.1-1"
-     ],
-     "placed": "A.interest.3",
-     "other_atoms": [
-      {
-       "id": "A.interest.3#1",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [
-        "消費"
-       ],
-       "text": "歴史小説を読むのが好きで"
-      },
-      {
-       "id": "A.interest.3#2",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "戦国時代の武将に詳しい"
-      }
-     ],
-     "candidates": [],
-     "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。P4 の目的の種類は synthetic_v1 では共鳴だが、synthetic.py が種類を渡さず、規則（欠かせない要素が無く、関心の型の要素も無い）で補完になる。関心は共鳴の目的のときだけ候補にする"
-    },
     "synM_kyomei": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "共鳴",
      "placed": "A.interest.3",
      "other_atoms": [
       {
@@ -2147,7 +2232,7 @@
       }
      ],
      "status": "1つ（文の一部）",
-     "why": "相手の文が 2 部品に切れ、外すものに当たる部品 1 つが候補から外れる（A.interest.3#1（消費））。残る部品だけで r2 の札（文の全体に付けた札）が当たるかは決めていない"
+     "why": "相手の文が 2 部品に切れ、外すものに当たる部品 1 つが候補から外れる（A.interest.3#1（消費））。残る部分に同じ札を当てる（決定 3）"
     }
    }
   },
@@ -2165,39 +2250,26 @@
     "basis": "",
     "reason": "無関係"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves",
+     "same_interest"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "B",
-     "need_fields": [
-      "B.necessity.p1.1-1"
-     ],
-     "placed": "A.offer.1",
-     "other_atoms": [
-      {
-       "id": "A.offer.1#1",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "スマートフォンの修理を仕事にしている"
-      }
-     ],
-     "candidates": [
-      {
-       "cid": "C030",
-       "dir": "O_by_N",
-       "cell": "A",
-       "left": "B.necessity.p1.1-1#1",
-       "right": "A.offer.1#1"
-      }
-     ],
-     "status": "1つ",
-     "why": ""
-    },
     "synM_kyomei": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "共鳴",
      "placed": "A.offer.1",
      "other_atoms": [
       {
@@ -2236,38 +2308,26 @@
     "basis": "P2",
     "reason": "撮って歩く趣味（行い）。「関心がある」とは書いていない（GPT と一致。2026-11-18 に改めた）"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves",
+     "same_interest"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "B",
-     "need_fields": [
-      "B.necessity.p1.1-1"
-     ],
-     "placed": "A.interest.4",
-     "other_atoms": [
-      {
-       "id": "A.interest.4#1",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "古い町並みの写真を撮って"
-      },
-      {
-       "id": "A.interest.4#2",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "歩くのが趣味だ"
-      }
-     ],
-     "candidates": [],
-     "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。P4 の目的の種類は synthetic_v1 では共鳴だが、synthetic.py が種類を渡さず、規則（欠かせない要素が無く、関心の型の要素も無い）で補完になる。関心は共鳴の目的のときだけ候補にする"
-    },
     "synM_kyomei": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "共鳴",
      "placed": "A.interest.4",
      "other_atoms": [
       {
@@ -2302,7 +2362,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -2321,53 +2381,26 @@
     "reason": "経験・同じ役割（聞いて冊子にまとめた）",
     "sub": "経験"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係あり",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves",
+     "same_interest"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "B",
-     "need_fields": [
-      "B.necessity.p1.1-2"
-     ],
-     "placed": "A.offer.2",
-     "other_atoms": [
-      {
-       "id": "A.offer.2#1",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "介護施設で、利用者の思い出話を聞いて"
-      },
-      {
-       "id": "A.offer.2#2",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "冊子にまとめてきました"
-      }
-     ],
-     "candidates": [
-      {
-       "cid": "C036",
-       "dir": "O_by_N",
-       "cell": "A",
-       "left": "B.necessity.p1.1-2#1",
-       "right": "A.offer.2#1"
-      },
-      {
-       "cid": "C037",
-       "dir": "O_by_N",
-       "cell": "A",
-       "left": "B.necessity.p1.1-2#1",
-       "right": "A.offer.2#2"
-      }
-     ],
-     "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
-    },
     "synM_kyomei": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "共鳴",
      "placed": "A.offer.2",
      "other_atoms": [
       {
@@ -2402,7 +2435,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -2420,39 +2453,26 @@
     "basis": "P3",
     "reason": "文字起こしの手伝いは、聞き取りとまとめの一部（部分の候補）"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves",
+     "same_interest"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "B",
-     "need_fields": [
-      "B.necessity.p1.1-2"
-     ],
-     "placed": "A.offer.3",
-     "other_atoms": [
-      {
-       "id": "A.offer.3#1",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "聞き取った録音の文字起こしなら手伝える"
-      }
-     ],
-     "candidates": [
-      {
-       "cid": "C038",
-       "dir": "O_by_N",
-       "cell": "A",
-       "left": "B.necessity.p1.1-2#1",
-       "right": "A.offer.3#1"
-      }
-     ],
-     "status": "1つ",
-     "why": ""
-    },
     "synM_kyomei": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "共鳴",
      "placed": "A.offer.3",
      "other_atoms": [
       {
@@ -2491,38 +2511,26 @@
     "basis": "P4",
     "reason": "関心の文は、役割の要素に応えない"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves",
+     "same_interest"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "B",
-     "need_fields": [
-      "B.necessity.p1.1-2"
-     ],
-     "placed": "A.interest.5",
-     "other_atoms": [
-      {
-       "id": "A.interest.5#1",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "人の話を聞くことに関心があり"
-      },
-      {
-       "id": "A.interest.5#2",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [],
-       "text": "聞き方の本をよく読む"
-      }
-     ],
-     "candidates": [],
-     "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。P4 の目的の種類は synthetic_v1 では共鳴だが、synthetic.py が種類を渡さず、規則（欠かせない要素が無く、関心の型の要素も無い）で補完になる。関心は共鳴の目的のときだけ候補にする"
-    },
     "synM_kyomei": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "共鳴",
      "placed": "A.interest.5",
      "other_atoms": [
       {
@@ -2557,7 +2565,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -2575,39 +2583,26 @@
     "basis": "",
     "reason": "無関係"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves",
+     "same_interest"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synM": {
-     "need_who": "B",
-     "need_fields": [
-      "B.necessity.p1.1-2"
-     ],
-     "placed": "A.offer.4",
-     "other_atoms": [
-      {
-       "id": "A.offer.4#1",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "マラソン大会の運営を担ってきた"
-      }
-     ],
-     "candidates": [
-      {
-       "cid": "C039",
-       "dir": "O_by_N",
-       "cell": "A",
-       "left": "B.necessity.p1.1-2#1",
-       "right": "A.offer.4#1"
-      }
-     ],
-     "status": "1つ",
-     "why": ""
-    },
     "synM_kyomei": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "共鳴",
      "placed": "A.offer.4",
      "other_atoms": [
       {
@@ -2646,33 +2641,26 @@
     "basis": "関門",
     "reason": "気持ち・後悔（〜と思っている）"
    },
+   "cover": "synM_kyomei",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves",
+     "same_interest"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
-    "synM": {
-     "need_who": "B",
-     "need_fields": [
-      "B.necessity.p1.1-2"
-     ],
-     "placed": "A.interest.6",
-     "other_atoms": [
-      {
-       "id": "A.interest.6#1",
-       "kind": "関心",
-       "basis": null,
-       "exclude": [
-        "気持ち・後悔・評価"
-       ],
-       "text": "祖母の話をもっと聞いておけばよかったと思っている"
-      }
-     ],
-     "candidates": [],
-     "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。P4 の目的の種類は synthetic_v1 では共鳴だが、synthetic.py が種類を渡さず、規則（欠かせない要素が無く、関心の型の要素も無い）で補完になる。関心は共鳴の目的のときだけ候補にする"
-    },
     "synM_kyomei": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "共鳴",
      "placed": "A.interest.6",
      "other_atoms": [
       {
@@ -2687,7 +2675,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.interest.6#1：気持ち・後悔・評価）"
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.interest.6#1：気持ち・後悔・評価）。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -2706,12 +2694,25 @@
     "reason": "経験・同じ能力（音響を担当した）",
     "sub": "経験"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係あり",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synS10": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.1",
      "other_atoms": [
       {
@@ -2750,12 +2751,25 @@
     "basis": "迷う",
     "reason": "照明は必要の例に入っている。同じ種類の役割の申告。条件「小規模な会場なら」を保つ"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係あり",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synS10": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.2",
      "other_atoms": [
       {
@@ -2794,12 +2808,25 @@
     "basis": "P1",
     "reason": "機材は資源。裏方の技術（能力）に応えない"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synS10": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.state.have",
      "other_atoms": [
       {
@@ -2834,7 +2861,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -2852,12 +2879,25 @@
     "basis": "関門",
     "reason": "聴く・行く（消費）"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
     "synS10": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.3",
      "other_atoms": [
       {
@@ -2881,7 +2921,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.3#1：消費、B.offer.3#2：消費）"
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.3#1：消費、B.offer.3#2：消費）。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -2899,12 +2939,25 @@
     "basis": "",
     "reason": "無関係"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synS10": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.4",
      "other_atoms": [
       {
@@ -2943,12 +2996,25 @@
     "basis": "",
     "reason": "同じ関心（若手が暮らしていけるか）。補完の目的なので、R4 だけでは画面に出さない"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
     "synS10": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.interest.1",
      "other_atoms": [
       {
@@ -2961,7 +3027,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -2980,12 +3046,25 @@
     "basis": "P2",
     "reason": "稽古場を貸してきた（行い）。関心は書いていない（同じ領域の行いの候補）"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "参考（置き場所が r1 の札で決まり、文の形と違う。決定 5）"
+   },
    "in": {
     "synS10": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.interest.2",
      "other_atoms": [
       {
@@ -2998,7 +3077,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -3016,12 +3095,25 @@
     "basis": "",
     "reason": "切符を取るのが得意。別の領域"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synS10": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.5",
      "other_atoms": [
       {
@@ -3060,12 +3152,25 @@
     "basis": "",
     "reason": "無関係"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synS10": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.6",
      "other_atoms": [
       {
@@ -3104,12 +3209,25 @@
     "basis": "",
     "reason": "習い始めた（学ぶ側）"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synS10": {
      "need_who": "A",
      "need_fields": [
       "A.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "B.offer.7",
      "other_atoms": [
       {
@@ -3139,7 +3257,7 @@
       }
      ],
      "status": "1つ（文の一部）",
-     "why": "相手の文が 2 部品に切れ、外すものに当たる部品 1 つが候補から外れる（B.offer.7#2（学ぶ側））。残る部品だけで r2 の札（文の全体に付けた札）が当たるかは決めていない"
+     "why": "相手の文が 2 部品に切れ、外すものに当たる部品 1 つが候補から外れる（B.offer.7#2（学ぶ側））。残る部分に同じ札を当てる（決定 3）"
     }
    }
   },
@@ -3158,39 +3276,25 @@
     "reason": "経験・同じ役割（操作を教える講座を担当）",
     "sub": "経験"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係あり",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synS": {
-     "need_who": "B",
-     "need_fields": [
-      "B.necessity.1"
-     ],
-     "placed": "A.offer.1",
-     "other_atoms": [
-      {
-       "id": "A.offer.1#1",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "携帯電話の販売店で、高齢のお客さまに操作を教える講座を担当してきた"
-      }
-     ],
-     "candidates": [
-      {
-       "cid": "C012",
-       "dir": "O_by_N",
-       "cell": "A",
-       "left": "B.necessity.1#1",
-       "right": "A.offer.1#1"
-      }
-     ],
-     "status": "1つ",
-     "why": ""
-    },
     "synS10": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.1",
      "other_atoms": [
       {
@@ -3207,6 +3311,34 @@
        "dir": "O_by_N",
        "cell": "A",
        "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.1#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    },
+    "synS": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.1"
+     ],
+     "purpose_kind": null,
+     "placed": "A.offer.1",
+     "other_atoms": [
+      {
+       "id": "A.offer.1#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "携帯電話の販売店で、高齢のお客さまに操作を教える講座を担当してきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C012",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.1#1",
        "right": "A.offer.1#1"
       }
      ],
@@ -3229,39 +3361,25 @@
     "basis": "",
     "reason": "同じ種類の役割（教える立場）の申告"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係あり",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
-    "synS": {
-     "need_who": "B",
-     "need_fields": [
-      "B.necessity.1"
-     ],
-     "placed": "A.offer.2",
-     "other_atoms": [
-      {
-       "id": "A.offer.2#1",
-       "kind": "力",
-       "basis": "申告",
-       "exclude": [],
-       "text": "公民館でのスマートフォン相談会に、教える立場で関われる"
-      }
-     ],
-     "candidates": [
-      {
-       "cid": "C013",
-       "dir": "O_by_N",
-       "cell": "A",
-       "left": "B.necessity.1#1",
-       "right": "A.offer.2#1"
-      }
-     ],
-     "status": "1つ",
-     "why": ""
-    },
     "synS10": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.2",
      "other_atoms": [
       {
@@ -3278,6 +3396,34 @@
        "dir": "O_by_N",
        "cell": "A",
        "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.2#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    },
+    "synS": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.1"
+     ],
+     "purpose_kind": null,
+     "placed": "A.offer.2",
+     "other_atoms": [
+      {
+       "id": "A.offer.2#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "公民館でのスマートフォン相談会に、教える立場で関われる"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C013",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.1#1",
        "right": "A.offer.2#1"
       }
      ],
@@ -3300,12 +3446,25 @@
     "basis": "",
     "reason": "調べるのが好き（消費・関心）"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
     "synS10": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.3",
      "other_atoms": [
       {
@@ -3320,7 +3479,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.offer.3#1：消費）"
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.offer.3#1：消費）。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -3338,12 +3497,25 @@
     "basis": "関門",
     "reason": "希望（教えたいと思っている）"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
     "synS10": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.4",
      "other_atoms": [
       {
@@ -3359,7 +3531,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.offer.4#1：希望・気持ち・後悔・評価）"
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.offer.4#1：希望・気持ち・後悔・評価）。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -3377,12 +3549,25 @@
     "basis": "P1",
     "reason": "端末は資源。教える役割に応えない"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synS10": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-1"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.5",
      "other_atoms": [
       {
@@ -3417,7 +3602,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -3435,12 +3620,25 @@
     "basis": "",
     "reason": "同じ関心（孤立を防ぐ仕組み）。補完の目的なので、R4 だけでは画面に出さない"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
     "synS10": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "A.interest.1",
      "other_atoms": [
       {
@@ -3453,7 +3651,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -3472,12 +3670,25 @@
     "basis": "P2",
     "reason": "訪ねてきた（経験）。関心は書いていない（同じ領域の行いの候補）"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "参考（置き場所が r1 の札で決まり、文の形と違う。決定 5）"
+   },
    "in": {
     "synS10": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "A.interest.2",
      "other_atoms": [
       {
@@ -3490,7 +3701,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -3508,12 +3719,25 @@
     "basis": "",
     "reason": "自慢に思っている（気持ち）"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": false,
+    "out": "候補なし（決定 4。画面の ① の根拠に出ていないかだけ確かめる）"
+   },
    "in": {
     "synS10": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.6",
      "other_atoms": [
       {
@@ -3528,7 +3752,7 @@
      ],
      "candidates": [],
      "status": "なし",
-     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.offer.6#1：気持ち・後悔・評価）"
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.offer.6#1：気持ち・後悔・評価）。ラベルの段の採点から外す（決定 4）"
     }
    }
   },
@@ -3546,12 +3770,25 @@
     "basis": "",
     "reason": "無関係"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synS10": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.7",
      "other_atoms": [
       {
@@ -3586,7 +3823,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   },
@@ -3604,12 +3841,25 @@
     "basis": "",
     "reason": "あいさつ（関心は書いていない）"
    },
+   "cover": "synS10",
+   "score": {
+    "class": "関係ない",
+    "relation_labels": [
+     "same_kind",
+     "relational",
+     "partial",
+     "resolves"
+    ],
+    "scored": true,
+    "out": ""
+   },
    "in": {
     "synS10": {
      "need_who": "B",
      "need_fields": [
       "B.necessity.p1.1-2"
      ],
+     "purpose_kind": "補完",
      "placed": "A.offer.8",
      "other_atoms": [
       {
@@ -3644,7 +3894,7 @@
       }
      ],
      "status": "複数",
-     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。どれか一つに関係ありのラベルがあれば、その組の答えとする（決定 3）"
     }
    }
   }

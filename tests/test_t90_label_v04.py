@@ -8,7 +8,8 @@
 627 版 explain-v09：ラベル v0.4 ＋ 小分け 10・種 0 ＋ 選ぶ段 v0.4 ＋ 確かめ g89-v1。既定は explain-v07 のまま。v06・v07・v08・p81 の
     鍵は前と同じ。小分けとプロンプトが合わない設定は読まない。PC の一式：版・出力のフォルダ・架空の組 4 つ（固定）・答えの形（区分けなし）
 628 答えの読み：区分けに合わないラベルは unclear に下げて数える・一覧に無い語も数える。JSON が崩れる・上限で止まる・候補が欠ける／重なる
-    小分けがあれば、その向きを止め（残りを送らない）、答えを使わず、選ぶ段も送らない。本番の make_pair は作らない（failed）
+    小分けがあれば、その向きを止め（残りを送らない）、答えを使わず、選ぶ段も送らない。本番の make_pair は作らない（failed）。
+    ラベル v0.4 のカードも流れのカード（explanation.is_pipeline）として確かめる
 629 採点（決定 3〜7）：候補のどれか一つに関係ありのラベル → 見つけた／言い過ぎ。線は言い過ぎ 1 割以下・見つける力 半分以上（境目）。
     答えの無い組があれば決められない。候補なしの組が根拠に出たら数える
 630 PC の一式を偽のサーバーで通す（入力＋架空の組 4 つ → 小分け → 確かめ → 選ぶ段 → カード → 採点）。送る中身はラベル v0.4 の形。
@@ -242,6 +243,12 @@ def test_t628_batch_reading_and_failures():
     assert res == {"status": "failed", "reason": "label_batch"}
     ok = XSV.make_pair("x1", "x2", Ctx(), FakeEP(), RT.load(env={}, version="explain-v09"))
     assert ok["status"] == "done" and ok["record"]["counts"]["label_batches"]["N_by_O"]["ok"]
+    # ラベル v0.4 のカードも流れのカード（形の決まりを当てない・安全の確かめは当てる）。当てないと出せなくなる
+    assert set(X.PIPELINE_PROMPT1_SHAS) == set(PR.LABEL_FILES)
+    for card in ok["cards"].values():
+        assert card["generation"]["prompt1_sha"] == V04_SHA and X.is_pipeline(card)
+        kept, _problems = X.check(card, names=())
+        assert X.showable(kept)
     rp = XSV.replay("x1", "x2", Ctx(), {}, {}, cfg=RT.load(env={}, version="explain-v09"))
     assert rp["stored"] is False and rp["diffs"][0]["kind"] == "版"
 
@@ -376,6 +383,8 @@ def test_t630_pc_kit_end_to_end_fake_server(tmp_path, monkeypatch):
     assert sc["kaoru_pa"]["scored"] is False and sc["labels"]["demoted"] > 0 and set(sc["labels"]["final_by_cell"]) <= {"A", "B", "C"}
     assert sc["none"]["pairs"] == 20 and sc["none"]["in_elements"] == 0
     assert (out / "screens" / "index.html").exists()
+    fic = [json.load(open(out / "fictional" / s / "record.json", encoding="utf-8")) for s in ("synL", "synM_kyomei", "synS10")]
+    assert all(any(v["showable"] for v in r["summary"].values()) for r in fic)                # 流れのカードとして確かめる
     # 記録・採点に部品の文が入らない（文は outputs.json・cards.json・same_kind_texts.json だけ）
     texts = [a["text"] for sid in ("synM", "synL", "synM_kyomei", "synS10", "synS") for a in _atoms(sid) if len(a["text"]) >= 8]
     for f in [out / "record.json", out / "score_t90.json"] + [out / "fictional" / s / "record.json" for s in os.listdir(out / "fictional")]:

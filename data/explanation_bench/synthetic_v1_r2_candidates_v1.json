@@ -1,0 +1,3652 @@
+{
+ "_note": "指示書90 順1 の対応表（2026-12-27 Claude 作成・機械で作った）。架空の文だけ。正解の札は r2 のまま写した（付け直していない）。status が「1つ」でないものは決めていない（KAORU が決める）。作り直しは scripts/t90_r2_candidates.py",
+ "version": "r2-cand-v1",
+ "source": {
+  "synthetic": {
+   "file": "data/explanation_bench/synthetic_v1.json",
+   "sha256": "018235232543a730603eaad00b43a4b1afe3de413bf76247ccd651f8003eea37"
+  },
+  "labels_r2": {
+   "file": "data/explanation_bench/synthetic_v1_labels_r2.json",
+   "sha256": "0d69445d54ceb35666d642cd53cbe2b4661815a6629eeffb686ab0b97882bf24"
+  },
+  "pipeline": {
+   "version": "explain-v08",
+   "cells": "ABC",
+   "label_prompt_sha256": "02ec1ca8362431e8caafd0dd59c62e461e532e53ec5632f4d16beb268c7e9f6e",
+   "made_by": "scripts/explain_pipeline（fields.pair_fields → atoms.build_atoms → prompts.label_prompts）",
+   "code_commit_at_build": "c8739fa2fe1246ec6d53746af646d91624b13367"
+  }
+ },
+ "keys": {
+  "in": "組の番号 → その組での当てはめ",
+  "need_who": "求める側（A＝一人目・B＝二人目）。A の求めは N_by_O、B の求めは O_by_N",
+  "placed": "相手の文を置いた欄（synthetic.py が r1 の札で決める：R3→持っているもの、R4・判断できない→関心、ほか→与え像）",
+  "candidates": "ラベルの段の候補（cid はその組のラベルのプロンプトの番号。left＝求めの部品、right＝相手の文の部品）",
+  "status": "1つ／1つ（文の一部）／複数／なし",
+  "why": "1つ でないときの理由（決めていない）"
+ },
+ "cover": {
+  "to_cover_60": [
+   "synL",
+   "synM",
+   "synS10"
+  ],
+  "covered": 60,
+  "status_in_cover": {
+   "1つ": 22,
+   "なし": 25,
+   "複数": 12,
+   "1つ（文の一部）": 1
+  },
+  "specs": {
+   "synL": {
+    "how": "既存（scripts/explain_pipeline/synthetic.py の PLAN）",
+    "pairs": [
+     "S01",
+     "S02",
+     "S03",
+     "S04",
+     "S05",
+     "S06",
+     "S07",
+     "S08",
+     "S09",
+     "S10",
+     "S11",
+     "S12",
+     "S13",
+     "S14",
+     "S15",
+     "S16",
+     "S17",
+     "S18",
+     "S19",
+     "S20"
+    ],
+    "n": 20,
+    "status": {
+     "1つ": 8,
+     "なし": 6,
+     "複数": 6
+    },
+    "atoms": 42,
+    "candidates": 132,
+    "cells": {
+     "N_by_O": {
+      "A": 40,
+      "B": 20,
+      "C": 4
+     },
+     "O_by_N": {
+      "A": 48,
+      "B": 12,
+      "C": 8
+     }
+    },
+    "candidates_with_r2": 20,
+    "candidates_without_r2": 112
+   },
+   "synM": {
+    "how": "既存（scripts/explain_pipeline/synthetic.py の PLAN）",
+    "pairs": [
+     "S21",
+     "S22",
+     "S23",
+     "S24",
+     "S25",
+     "S26",
+     "S27",
+     "S28",
+     "S29",
+     "S30",
+     "S31",
+     "S32",
+     "S33",
+     "S34",
+     "S35",
+     "S36",
+     "S37",
+     "S38",
+     "S39",
+     "S40"
+    ],
+    "n": 20,
+    "status": {
+     "複数": 2,
+     "1つ": 7,
+     "なし": 11
+    },
+    "atoms": 37,
+    "candidates": 42,
+    "cells": {
+     "N_by_O": {
+      "A": 18,
+      "B": 6,
+      "C": 0
+     },
+     "O_by_N": {
+      "A": 15,
+      "B": 0,
+      "C": 3
+     }
+    },
+    "candidates_with_r2": 11,
+    "candidates_without_r2": 31
+   },
+   "synS": {
+    "how": "既存（scripts/explain_pipeline/synthetic.py の PLAN）。2 文ずつ。二人目（P6）は v4 の形で与え像の欄が無く、P5 の求めへの相手の文 S41・S42 は入力に入らない",
+    "pairs": [
+     "S51",
+     "S52"
+    ],
+    "n": 2,
+    "status": {
+     "1つ": 2
+    },
+    "atoms": 11,
+    "candidates": 19,
+    "cells": {
+     "N_by_O": {
+      "A": 6,
+      "B": 2,
+      "C": 3
+     },
+     "O_by_N": {
+      "A": 4,
+      "B": 2,
+      "C": 2
+     }
+    },
+    "candidates_with_r2": 2,
+    "candidates_without_r2": 17
+   },
+   "synS10": {
+    "how": "案（コードに無い）：P5 × P6 を 10 文ずつ。二人とも v5 の形。synthetic.py の person をそのまま呼ぶ",
+    "pairs": [
+     "S41",
+     "S42",
+     "S43",
+     "S44",
+     "S45",
+     "S46",
+     "S47",
+     "S48",
+     "S49",
+     "S50",
+     "S51",
+     "S52",
+     "S53",
+     "S54",
+     "S55",
+     "S56",
+     "S57",
+     "S58",
+     "S59",
+     "S60"
+    ],
+    "n": 20,
+    "status": {
+     "1つ": 7,
+     "複数": 4,
+     "なし": 8,
+     "1つ（文の一部）": 1
+    },
+    "atoms": 36,
+    "candidates": 78,
+    "cells": {
+     "N_by_O": {
+      "A": 30,
+      "B": 10,
+      "C": 3
+     },
+     "O_by_N": {
+      "A": 24,
+      "B": 8,
+      "C": 3
+     }
+    },
+    "candidates_with_r2": 16,
+    "candidates_without_r2": 62
+   },
+   "synM_kyomei": {
+    "how": "案（コードに無い）：synM の P4 の目的の種類を、synthetic_v1 のとおり共鳴にしたもの",
+    "pairs": [
+     "S21",
+     "S22",
+     "S23",
+     "S24",
+     "S25",
+     "S26",
+     "S27",
+     "S28",
+     "S29",
+     "S30",
+     "S31",
+     "S32",
+     "S33",
+     "S34",
+     "S35",
+     "S36",
+     "S37",
+     "S38",
+     "S39",
+     "S40"
+    ],
+    "n": 20,
+    "status": {
+     "複数": 4,
+     "1つ": 9,
+     "なし": 6,
+     "1つ（文の一部）": 1
+    },
+    "atoms": 37,
+    "candidates": 63,
+    "cells": {
+     "N_by_O": {
+      "A": 18,
+      "B": 6,
+      "C": 0
+     },
+     "O_by_N": {
+      "A": 36,
+      "B": 0,
+      "C": 3
+     }
+    },
+    "candidates_with_r2": 18,
+    "candidates_without_r2": 45
+   }
+  }
+ },
+ "pairs": {
+  "S01": {
+   "person": "P1",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "食品の加工や衛生管理の工程を、現場で担ってきた人。",
+   "other": "ジャム工房で十年、仕込みから殺菌、衛生記録までを担当してきました。",
+   "r1": [
+    "R1"
+   ],
+   "r2": {
+    "label": "R1",
+    "basis": "",
+    "reason": "経験・同じ役割（工程の担当）",
+    "sub": "経験"
+   },
+   "in": {
+    "synL": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.1",
+     "other_atoms": [
+      {
+       "id": "B.offer.1#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "ジャム工房で十年、仕込みから殺菌、衛生記録までを担当してきました"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C021",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.1#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S02": {
+   "person": "P1",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "食品の加工や衛生管理の工程を、現場で担ってきた人。",
+   "other": "保健所の営業許可を取るための、設備の配置や書類づくりを手伝えます。",
+   "r1": [
+    "R2"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P3",
+    "reason": "書類づくりの手伝いは、加工の工程を担う役割の隣"
+   },
+   "in": {
+    "synL": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.2",
+     "other_atoms": [
+      {
+       "id": "B.offer.2#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "保健所の営業許可を取るための、設備の配置や書類づくりを手伝えます"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C022",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.2#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S03": {
+   "person": "P1",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "食品の加工や衛生管理の工程を、現場で担ってきた人。",
+   "other": "地元の果物を使ったお菓子を食べ歩くのが好きで、新しい店をよく探している。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "関門",
+    "reason": "食べ歩く・探す（消費・探索）"
+   },
+   "in": {
+    "synL": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.3",
+     "other_atoms": [
+      {
+       "id": "B.offer.3#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "消費"
+       ],
+       "text": "地元の果物を使ったお菓子を食べ歩くのが好きで"
+      },
+      {
+       "id": "B.offer.3#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "探す・募集する"
+       ],
+       "text": "新しい店をよく探している"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.3#1：消費、B.offer.3#2：探す・募集する）"
+    }
+   }
+  },
+  "S04": {
+   "person": "P1",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "食品の加工や衛生管理の工程を、現場で担ってきた人。",
+   "other": "中学校で数学を教えてきた。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "無関係"
+   },
+   "in": {
+    "synL": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.4",
+     "other_atoms": [
+      {
+       "id": "B.offer.4#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "中学校で数学を教えてきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C023",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.4#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S05": {
+   "person": "P1",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "食品の加工や衛生管理の工程を、現場で担ってきた人。",
+   "other": "いつか食品の加工を学んで、自分の店を持ちたいと思っている。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "関門",
+    "reason": "希望（〜したいと思っている）"
+   },
+   "in": {
+    "synL": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.5",
+     "other_atoms": [
+      {
+       "id": "B.offer.5#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "希望",
+        "学ぶ側"
+       ],
+       "text": "いつか食品の加工を学んで"
+      },
+      {
+       "id": "B.offer.5#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "希望",
+        "気持ち・後悔・評価"
+       ],
+       "text": "自分の店を持ちたいと思っている"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.5#1：希望・学ぶ側、B.offer.5#2：希望・気持ち・後悔・評価）"
+    }
+   }
+  },
+  "S06": {
+   "person": "P1",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "加工品の販路を、通販や小売店とのつながりで広げてきた人。",
+   "other": "地方の物産をネット通販で売り出し、百貨店の催事にも出店しました。",
+   "r1": [
+    "R1"
+   ],
+   "r2": {
+    "label": "R1",
+    "basis": "",
+    "reason": "経験・同じ役割（通販と小売での販路）",
+    "sub": "経験"
+   },
+   "in": {
+    "synL": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.offer.6",
+     "other_atoms": [
+      {
+       "id": "B.offer.6#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "地方の物産をネット通販で売り出し"
+      },
+      {
+       "id": "B.offer.6#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "百貨店の催事にも出店しました"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C034",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.offer.6#1"
+      },
+      {
+       "cid": "C035",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.offer.6#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S07": {
+   "person": "P1",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "加工品の販路を、通販や小売店とのつながりで広げてきた人。",
+   "other": "県内の道の駅や直売所の担当者に、商品を紹介することができる。",
+   "r1": [
+    "R2"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P3",
+    "reason": "商品の紹介は、販路を広げる役割の一部（部分の候補）"
+   },
+   "in": {
+    "synL": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.offer.7",
+     "other_atoms": [
+      {
+       "id": "B.offer.7#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "県内の道の駅や直売所の担当者に、商品を紹介することができる"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C036",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.offer.7#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S08": {
+   "person": "P1",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "加工品の販路を、通販や小売店とのつながりで広げてきた人。",
+   "other": "直売所に卸すための冷蔵の保管庫と、配送用の車を持っている。",
+   "r1": [
+    "R3"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P1",
+    "reason": "車と保管庫は資源。販路を広げる役割に応えない"
+   },
+   "in": {
+    "synL": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.state.have",
+     "other_atoms": [
+      {
+       "id": "B.state.have#1",
+       "kind": "力",
+       "basis": "資源",
+       "exclude": [],
+       "text": "直売所に卸すための冷蔵の保管庫と、配送用の車を持っている"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C039",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.state.have#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S09": {
+   "person": "P1",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "加工品の販路を、通販や小売店とのつながりで広げてきた人。",
+   "other": "物流の仕組みがどう成り立っているかに関心がある。",
+   "r1": [
+    "判断できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P4",
+    "reason": "関心の文は、役割の要素に応えない"
+   },
+   "in": {
+    "synL": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.interest.1",
+     "other_atoms": [
+      {
+       "id": "B.interest.1#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "物流の仕組みがどう成り立っているかに関心がある"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    }
+   }
+  },
+  "S10": {
+   "person": "P1",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "加工品の販路を、通販や小売店とのつながりで広げてきた人。",
+   "other": "趣味で家庭菜園をしていて、収穫した野菜を近所に配っている。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "無関係（趣味）"
+   },
+   "in": {
+    "synL": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.offer.8",
+     "other_atoms": [
+      {
+       "id": "B.offer.8#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "趣味で家庭菜園をしていて"
+      },
+      {
+       "id": "B.offer.8#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "収穫した野菜を近所に配っている"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C037",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.offer.8#1"
+      },
+      {
+       "cid": "C038",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.offer.8#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S11": {
+   "person": "P2",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "子どもの居場所や学習支援の場を、運営してきた人。",
+   "other": "放課後の学習教室を五年間運営し、学校に行けない子も受け入れてきた。",
+   "r1": [
+    "R1"
+   ],
+   "r2": {
+    "label": "R1",
+    "basis": "",
+    "reason": "経験・同じ役割（学習教室の運営）",
+    "sub": "経験"
+   },
+   "in": {
+    "synL": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.offer.1",
+     "other_atoms": [
+      {
+       "id": "A.offer.1#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "放課後の学習教室を五年間運営し"
+      },
+      {
+       "id": "A.offer.1#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "学校に行けない子も受け入れてきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C089",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.1#1"
+      },
+      {
+       "cid": "C090",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.1#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S12": {
+   "person": "P2",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "子どもの居場所や学習支援の場を、運営してきた人。",
+   "other": "週に一度なら、子どもたちの宿題を見る立場で関われる。",
+   "r1": [
+    "R2"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P3",
+    "reason": "宿題を見るのは、運営の役割の隣"
+   },
+   "in": {
+    "synL": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.offer.2",
+     "other_atoms": [
+      {
+       "id": "A.offer.2#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "週に一度なら、子どもたちの宿題を見る立場で関われる"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C091",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.2#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S13": {
+   "person": "P2",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "子どもの居場所や学習支援の場を、運営してきた人。",
+   "other": "不登校についての本をよく読み、子どもの気持ちを考えることに関心がある。",
+   "r1": [
+    "R4"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P4",
+    "reason": "関心の文は、役割の要素に応えない"
+   },
+   "in": {
+    "synL": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.interest.1",
+     "other_atoms": [
+      {
+       "id": "A.interest.1#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "不登校についての本をよく読み"
+      },
+      {
+       "id": "A.interest.1#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "子どもの気持ちを考えることに関心がある"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    }
+   }
+  },
+  "S14": {
+   "person": "P2",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "子どもの居場所や学習支援の場を、運営してきた人。",
+   "other": "自動車の整備を仕事にしてきた。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "無関係"
+   },
+   "in": {
+    "synL": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.offer.3",
+     "other_atoms": [
+      {
+       "id": "A.offer.3#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "自動車の整備を仕事にしてきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C092",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.3#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S15": {
+   "person": "P2",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "子どもの居場所や学習支援の場を、運営してきた人。",
+   "other": "子どもの頃は学校が苦手で、よく図書館に逃げ込んでいた。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "本人の経験だが、役割ではない"
+   },
+   "in": {
+    "synL": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.offer.4",
+     "other_atoms": [
+      {
+       "id": "A.offer.4#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "子どもの頃は学校が苦手で"
+      },
+      {
+       "id": "A.offer.4#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "よく図書館に逃げ込んでいた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C093",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.4#1"
+      },
+      {
+       "cid": "C094",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.4#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S16": {
+   "person": "P2",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "活動に使える空き部屋や集会所を、地域で貸し出せる人。",
+   "other": "自宅の離れが空いているので、平日の午後なら場所として提供できる。",
+   "r1": [
+    "R3"
+   ],
+   "r2": {
+    "label": "R3",
+    "basis": "",
+    "reason": "資源・同じ種類（場所を提供できる）。条件「平日の午後なら」を保つ",
+    "sub": "所有"
+   },
+   "in": {
+    "synL": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.state.have",
+     "other_atoms": [
+      {
+       "id": "A.state.have#2",
+       "kind": "力",
+       "basis": "資源",
+       "exclude": [],
+       "text": "自宅の離れが空いているので"
+      },
+      {
+       "id": "A.state.have#3",
+       "kind": "力",
+       "basis": "資源",
+       "exclude": [],
+       "text": "平日の午後なら場所として提供できる"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C109",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.state.have#2"
+      },
+      {
+       "cid": "C110",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.state.have#3"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S17": {
+   "person": "P2",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "活動に使える空き部屋や集会所を、地域で貸し出せる人。",
+   "other": "町内会の集会所の管理を任されていて、利用の受付ができる。",
+   "r1": [
+    "R3",
+    "R2"
+   ],
+   "r2": {
+    "label": "R3",
+    "basis": "KAORU",
+    "reason": "集会所の利用の受付ができる＝場所を使わせる権限があり、実際に貸し出せる。資源とみる（KAORU が決定）",
+    "sub": "使える立場"
+   },
+   "in": {
+    "synL": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.state.have",
+     "other_atoms": [
+      {
+       "id": "A.state.have#4",
+       "kind": "力",
+       "basis": "資源",
+       "exclude": [],
+       "text": "町内会の集会所の管理を任されていて"
+      },
+      {
+       "id": "A.state.have#5",
+       "kind": "力",
+       "basis": "資源",
+       "exclude": [],
+       "text": "利用の受付ができる"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C111",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.state.have#4"
+      },
+      {
+       "cid": "C112",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.state.have#5"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S18": {
+   "person": "P2",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "活動に使える空き部屋や集会所を、地域で貸し出せる人。",
+   "other": "空き家の活用の仕方を考えることに関心がある。",
+   "r1": [
+    "判断できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "型",
+    "reason": "関心の文は、資源の要素に応えない"
+   },
+   "in": {
+    "synL": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.interest.2",
+     "other_atoms": [
+      {
+       "id": "A.interest.2#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "空き家の活用の仕方を考えることに関心がある"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    }
+   }
+  },
+  "S19": {
+   "person": "P2",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "活動に使える空き部屋や集会所を、地域で貸し出せる人。",
+   "other": "パン作りの教室を開いてきた。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "無関係"
+   },
+   "in": {
+    "synL": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.offer.5",
+     "other_atoms": [
+      {
+       "id": "A.offer.5#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "パン作りの教室を開いてきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C107",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.5#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S20": {
+   "person": "P2",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "活動に使える空き部屋や集会所を、地域で貸し出せる人。",
+   "other": "将来は自分の家を、地域に開いた場にしたいと考えている。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "関門",
+    "reason": "希望（将来は〜したい）"
+   },
+   "in": {
+    "synL": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.offer.6",
+     "other_atoms": [
+      {
+       "id": "A.offer.6#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "希望"
+       ],
+       "text": "将来は自分の家を、地域に開いた場にしたいと考えている"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.offer.6#1：希望）"
+    }
+   }
+  },
+  "S21": {
+   "person": "P3",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "職人の作業を、映像や手順書として記録してきた人。",
+   "other": "工場の研削作業を撮影し、手順書と動画の教材にまとめてきました。",
+   "r1": [
+    "R1"
+   ],
+   "r2": {
+    "label": "R1",
+    "basis": "",
+    "reason": "経験・同じ種類（撮影し手順書と動画にまとめた＝記録）",
+    "sub": "経験"
+   },
+   "in": {
+    "synM": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.1",
+     "other_atoms": [
+      {
+       "id": "B.offer.1#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "工場の研削作業を撮影し"
+      },
+      {
+       "id": "B.offer.1#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "手順書と動画の教材にまとめてきました"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C007",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.1#1"
+      },
+      {
+       "cid": "C008",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.1#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    },
+    "synM_kyomei": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.1",
+     "other_atoms": [
+      {
+       "id": "B.offer.1#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "工場の研削作業を撮影し"
+      },
+      {
+       "id": "B.offer.1#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "手順書と動画の教材にまとめてきました"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C007",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.1#1"
+      },
+      {
+       "cid": "C008",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.1#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S22": {
+   "person": "P3",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "職人の作業を、映像や手順書として記録してきた人。",
+   "other": "動画の撮影と編集なら、休日に手伝える。",
+   "r1": [
+    "R2"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P3",
+    "reason": "撮影と編集の手伝いは、記録する役割の一部（部分の候補）"
+   },
+   "in": {
+    "synM": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.2",
+     "other_atoms": [
+      {
+       "id": "B.offer.2#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "動画の撮影と編集なら、休日に手伝える"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C009",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.2#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    },
+    "synM_kyomei": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.2",
+     "other_atoms": [
+      {
+       "id": "B.offer.2#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "動画の撮影と編集なら、休日に手伝える"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C009",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.2#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S23": {
+   "person": "P3",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "職人の作業を、映像や手順書として記録してきた人。",
+   "other": "職人の手仕事の映像を見るのが好きで、よく動画サイトで探している。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "見る（消費）。記録する（制作）と述語の種類が違う"
+   },
+   "in": {
+    "synM": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.3",
+     "other_atoms": [
+      {
+       "id": "B.offer.3#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "消費"
+       ],
+       "text": "職人の手仕事の映像を見るのが好きで"
+      },
+      {
+       "id": "B.offer.3#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "探す・募集する"
+       ],
+       "text": "よく動画サイトで探している"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.3#1：消費、B.offer.3#2：探す・募集する）"
+    },
+    "synM_kyomei": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.3",
+     "other_atoms": [
+      {
+       "id": "B.offer.3#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "消費"
+       ],
+       "text": "職人の手仕事の映像を見るのが好きで"
+      },
+      {
+       "id": "B.offer.3#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "探す・募集する"
+       ],
+       "text": "よく動画サイトで探している"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.3#1：消費、B.offer.3#2：探す・募集する）"
+    }
+   }
+  },
+  "S24": {
+   "person": "P3",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "職人の作業を、映像や手順書として記録してきた人。",
+   "other": "保険の営業を長く続けてきた。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "無関係"
+   },
+   "in": {
+    "synM": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.4",
+     "other_atoms": [
+      {
+       "id": "B.offer.4#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "保険の営業を長く続けてきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C010",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.4#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    },
+    "synM_kyomei": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.4",
+     "other_atoms": [
+      {
+       "id": "B.offer.4#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "保険の営業を長く続けてきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C010",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.4#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S25": {
+   "person": "P3",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "職人の作業を、映像や手順書として記録してきた人。",
+   "other": "大学で産業史を学び、技術がどう伝わってきたかに関心がある。",
+   "r1": [
+    "判断できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P4",
+    "reason": "学んだ・関心の文。記録する役割の要素に応えない"
+   },
+   "in": {
+    "synM": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.interest.1",
+     "other_atoms": [
+      {
+       "id": "B.interest.1#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [
+        "学ぶ側"
+       ],
+       "text": "大学で産業史を学び"
+      },
+      {
+       "id": "B.interest.1#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "技術がどう伝わってきたかに関心がある"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    },
+    "synM_kyomei": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.interest.1",
+     "other_atoms": [
+      {
+       "id": "B.interest.1#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [
+        "学ぶ側"
+       ],
+       "text": "大学で産業史を学び"
+      },
+      {
+       "id": "B.interest.1#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "技術がどう伝わってきたかに関心がある"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    }
+   }
+  },
+  "S26": {
+   "person": "P3",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "ものづくりの技術が、世代を越えて受け継がれることに関心がある人。",
+   "other": "伝統工芸の後継者が減っていることが気になっていて、技の継承に関心がある。",
+   "r1": [
+    "R4"
+   ],
+   "r2": {
+    "label": "R4",
+    "basis": "",
+    "reason": "同じ関心（技の継承）。補完の目的なので、R4 だけでは画面に出さない"
+   },
+   "in": {
+    "synM": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.interest.2",
+     "other_atoms": [
+      {
+       "id": "B.interest.2#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "伝統工芸の後継者が減っていることが気になっていて"
+      },
+      {
+       "id": "B.interest.2#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "技の継承に関心がある"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    },
+    "synM_kyomei": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.interest.2",
+     "other_atoms": [
+      {
+       "id": "B.interest.2#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "伝統工芸の後継者が減っていることが気になっていて"
+      },
+      {
+       "id": "B.interest.2#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "技の継承に関心がある"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    }
+   }
+  },
+  "S27": {
+   "person": "P3",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "ものづくりの技術が、世代を越えて受け継がれることに関心がある人。",
+   "other": "金型の職人として、四十年間で十人以上の弟子を育ててきた。",
+   "r1": [
+    "R4",
+    "R1"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P2",
+    "reason": "弟子を育ててきた（経験）。関心は書いていない（同じ領域の行いの候補）"
+   },
+   "in": {
+    "synM": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.interest.3",
+     "other_atoms": [
+      {
+       "id": "B.interest.3#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "金型の職人として、四十年間で十人以上の弟子を育ててきた"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    },
+    "synM_kyomei": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.interest.3",
+     "other_atoms": [
+      {
+       "id": "B.interest.3#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "金型の職人として、四十年間で十人以上の弟子を育ててきた"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    }
+   }
+  },
+  "S28": {
+   "person": "P3",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "ものづくりの技術が、世代を越えて受け継がれることに関心がある人。",
+   "other": "工場の機械の値段や性能を比べるのが好きだ。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "対象",
+    "reason": "比べるのが好き。別の関心"
+   },
+   "in": {
+    "synM": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.offer.5",
+     "other_atoms": [
+      {
+       "id": "B.offer.5#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "工場の機械の値段や性能を比べるのが好きだ"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C017",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.offer.5#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    },
+    "synM_kyomei": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.offer.5",
+     "other_atoms": [
+      {
+       "id": "B.offer.5#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "工場の機械の値段や性能を比べるのが好きだ"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C017",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.offer.5#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S29": {
+   "person": "P3",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "ものづくりの技術が、世代を越えて受け継がれることに関心がある人。",
+   "other": "海外旅行の計画を立てるのが得意だ。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "無関係"
+   },
+   "in": {
+    "synM": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.offer.6",
+     "other_atoms": [
+      {
+       "id": "B.offer.6#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "海外旅行の計画を立てるのが得意だ"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C018",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.offer.6#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    },
+    "synM_kyomei": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.offer.6",
+     "other_atoms": [
+      {
+       "id": "B.offer.6#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "海外旅行の計画を立てるのが得意だ"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C018",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.offer.6#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S30": {
+   "person": "P3",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "ものづくりの技術が、世代を越えて受け継がれることに関心がある人。",
+   "other": "ものづくりは苦手だが、作られた物を長く大切に使うことに関心がある。",
+   "r1": [
+    "判断できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "対象",
+    "reason": "物を大切に使う関心。技の継承とは別の領域"
+   },
+   "in": {
+    "synM": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.interest.4",
+     "other_atoms": [
+      {
+       "id": "B.interest.4#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "ものづくりは苦手だが"
+      },
+      {
+       "id": "B.interest.4#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "作られた物を長く大切に使うことに関心がある"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    },
+    "synM_kyomei": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.interest.4",
+     "other_atoms": [
+      {
+       "id": "B.interest.4#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "ものづくりは苦手だが"
+      },
+      {
+       "id": "B.interest.4#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "作られた物を長く大切に使うことに関心がある"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    }
+   }
+  },
+  "S31": {
+   "person": "P4",
+   "need_ref": "1-1",
+   "must": false,
+   "need": "地域の歴史や、昔の暮らしの記録に関心がある人。",
+   "other": "祖父母から聞いた戦前の町の話を、ノートに書きとめておくことに関心がある。",
+   "r1": [
+    "R4"
+   ],
+   "r2": {
+    "label": "R4",
+    "basis": "",
+    "reason": "同じ関心（地域の昔の暮らしの記録）"
+   },
+   "in": {
+    "synM": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.interest.1",
+     "other_atoms": [
+      {
+       "id": "A.interest.1#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "祖父母から聞いた戦前の町の話を、ノートに書きとめておくことに関心がある"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。P4 の目的の種類は synthetic_v1 では共鳴だが、synthetic.py が種類を渡さず、規則（欠かせない要素が無く、関心の型の要素も無い）で補完になる。関心は共鳴の目的のときだけ候補にする"
+    },
+    "synM_kyomei": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.interest.1",
+     "other_atoms": [
+      {
+       "id": "A.interest.1#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "祖父母から聞いた戦前の町の話を、ノートに書きとめておくことに関心がある"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C042",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.interest.1#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S32": {
+   "person": "P4",
+   "need_ref": "1-1",
+   "must": false,
+   "need": "地域の歴史や、昔の暮らしの記録に関心がある人。",
+   "other": "郷土史の会で、古い写真の収集と整理を十年続けてきた。",
+   "r1": [
+    "R4",
+    "R1"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P2",
+    "reason": "写真の収集と整理（経験）。関心は書いていない（同じ領域の行いの候補）"
+   },
+   "in": {
+    "synM": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.interest.2",
+     "other_atoms": [
+      {
+       "id": "A.interest.2#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "郷土史の会で、古い写真の収集と整理を十年続けてきた"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。P4 の目的の種類は synthetic_v1 では共鳴だが、synthetic.py が種類を渡さず、規則（欠かせない要素が無く、関心の型の要素も無い）で補完になる。関心は共鳴の目的のときだけ候補にする"
+    },
+    "synM_kyomei": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.interest.2",
+     "other_atoms": [
+      {
+       "id": "A.interest.2#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "郷土史の会で、古い写真の収集と整理を十年続けてきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C043",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.interest.2#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S33": {
+   "person": "P4",
+   "need_ref": "1-1",
+   "must": false,
+   "need": "地域の歴史や、昔の暮らしの記録に関心がある人。",
+   "other": "歴史小説を読むのが好きで、戦国時代の武将に詳しい。",
+   "r1": [
+    "判断できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "対象",
+    "reason": "戦国の武将。地域の暮らしとは別の領域"
+   },
+   "in": {
+    "synM": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.interest.3",
+     "other_atoms": [
+      {
+       "id": "A.interest.3#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [
+        "消費"
+       ],
+       "text": "歴史小説を読むのが好きで"
+      },
+      {
+       "id": "A.interest.3#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "戦国時代の武将に詳しい"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。P4 の目的の種類は synthetic_v1 では共鳴だが、synthetic.py が種類を渡さず、規則（欠かせない要素が無く、関心の型の要素も無い）で補完になる。関心は共鳴の目的のときだけ候補にする"
+    },
+    "synM_kyomei": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.interest.3",
+     "other_atoms": [
+      {
+       "id": "A.interest.3#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [
+        "消費"
+       ],
+       "text": "歴史小説を読むのが好きで"
+      },
+      {
+       "id": "A.interest.3#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "戦国時代の武将に詳しい"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C044",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.interest.3#2"
+      }
+     ],
+     "status": "1つ（文の一部）",
+     "why": "相手の文が 2 部品に切れ、外すものに当たる部品 1 つが候補から外れる（A.interest.3#1（消費））。残る部品だけで r2 の札（文の全体に付けた札）が当たるかは決めていない"
+    }
+   }
+  },
+  "S34": {
+   "person": "P4",
+   "need_ref": "1-1",
+   "must": false,
+   "need": "地域の歴史や、昔の暮らしの記録に関心がある人。",
+   "other": "スマートフォンの修理を仕事にしている。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "無関係"
+   },
+   "in": {
+    "synM": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.offer.1",
+     "other_atoms": [
+      {
+       "id": "A.offer.1#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "スマートフォンの修理を仕事にしている"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C030",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.1#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    },
+    "synM_kyomei": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.offer.1",
+     "other_atoms": [
+      {
+       "id": "A.offer.1#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "スマートフォンの修理を仕事にしている"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C037",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.1#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S35": {
+   "person": "P4",
+   "need_ref": "1-1",
+   "must": false,
+   "need": "地域の歴史や、昔の暮らしの記録に関心がある人。",
+   "other": "古い町並みの写真を撮って歩くのが趣味だ。",
+   "r1": [
+    "判断できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P2",
+    "reason": "撮って歩く趣味（行い）。「関心がある」とは書いていない（GPT と一致。2026-11-18 に改めた）"
+   },
+   "in": {
+    "synM": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.interest.4",
+     "other_atoms": [
+      {
+       "id": "A.interest.4#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "古い町並みの写真を撮って"
+      },
+      {
+       "id": "A.interest.4#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "歩くのが趣味だ"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。P4 の目的の種類は synthetic_v1 では共鳴だが、synthetic.py が種類を渡さず、規則（欠かせない要素が無く、関心の型の要素も無い）で補完になる。関心は共鳴の目的のときだけ候補にする"
+    },
+    "synM_kyomei": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.interest.4",
+     "other_atoms": [
+      {
+       "id": "A.interest.4#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "古い町並みの写真を撮って"
+      },
+      {
+       "id": "A.interest.4#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "歩くのが趣味だ"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C045",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.interest.4#1"
+      },
+      {
+       "cid": "C046",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.interest.4#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S36": {
+   "person": "P4",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "高齢の方から話を聞き取り、文章にまとめてきた人。",
+   "other": "介護施設で、利用者の思い出話を聞いて冊子にまとめてきました。",
+   "r1": [
+    "R1"
+   ],
+   "r2": {
+    "label": "R1",
+    "basis": "",
+    "reason": "経験・同じ役割（聞いて冊子にまとめた）",
+    "sub": "経験"
+   },
+   "in": {
+    "synM": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.offer.2",
+     "other_atoms": [
+      {
+       "id": "A.offer.2#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "介護施設で、利用者の思い出話を聞いて"
+      },
+      {
+       "id": "A.offer.2#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "冊子にまとめてきました"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C036",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.2#1"
+      },
+      {
+       "cid": "C037",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.2#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    },
+    "synM_kyomei": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.offer.2",
+     "other_atoms": [
+      {
+       "id": "A.offer.2#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "介護施設で、利用者の思い出話を聞いて"
+      },
+      {
+       "id": "A.offer.2#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "冊子にまとめてきました"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C050",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.2#1"
+      },
+      {
+       "cid": "C051",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.2#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S37": {
+   "person": "P4",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "高齢の方から話を聞き取り、文章にまとめてきた人。",
+   "other": "聞き取った録音の文字起こしなら手伝える。",
+   "r1": [
+    "R2"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P3",
+    "reason": "文字起こしの手伝いは、聞き取りとまとめの一部（部分の候補）"
+   },
+   "in": {
+    "synM": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.offer.3",
+     "other_atoms": [
+      {
+       "id": "A.offer.3#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "聞き取った録音の文字起こしなら手伝える"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C038",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.3#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    },
+    "synM_kyomei": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.offer.3",
+     "other_atoms": [
+      {
+       "id": "A.offer.3#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "聞き取った録音の文字起こしなら手伝える"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C052",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.3#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S38": {
+   "person": "P4",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "高齢の方から話を聞き取り、文章にまとめてきた人。",
+   "other": "人の話を聞くことに関心があり、聞き方の本をよく読む。",
+   "r1": [
+    "R4"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P4",
+    "reason": "関心の文は、役割の要素に応えない"
+   },
+   "in": {
+    "synM": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.interest.5",
+     "other_atoms": [
+      {
+       "id": "A.interest.5#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "人の話を聞くことに関心があり"
+      },
+      {
+       "id": "A.interest.5#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "聞き方の本をよく読む"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。P4 の目的の種類は synthetic_v1 では共鳴だが、synthetic.py が種類を渡さず、規則（欠かせない要素が無く、関心の型の要素も無い）で補完になる。関心は共鳴の目的のときだけ候補にする"
+    },
+    "synM_kyomei": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.interest.5",
+     "other_atoms": [
+      {
+       "id": "A.interest.5#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "人の話を聞くことに関心があり"
+      },
+      {
+       "id": "A.interest.5#2",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "聞き方の本をよく読む"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C059",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.interest.5#1"
+      },
+      {
+       "cid": "C060",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.interest.5#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S39": {
+   "person": "P4",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "高齢の方から話を聞き取り、文章にまとめてきた人。",
+   "other": "マラソン大会の運営を担ってきた。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "無関係"
+   },
+   "in": {
+    "synM": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.offer.4",
+     "other_atoms": [
+      {
+       "id": "A.offer.4#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "マラソン大会の運営を担ってきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C039",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.4#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    },
+    "synM_kyomei": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.offer.4",
+     "other_atoms": [
+      {
+       "id": "A.offer.4#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "マラソン大会の運営を担ってきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C053",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.4#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S40": {
+   "person": "P4",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "高齢の方から話を聞き取り、文章にまとめてきた人。",
+   "other": "祖母の話をもっと聞いておけばよかったと思っている。",
+   "r1": [
+    "判断できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "関門",
+    "reason": "気持ち・後悔（〜と思っている）"
+   },
+   "in": {
+    "synM": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.interest.6",
+     "other_atoms": [
+      {
+       "id": "A.interest.6#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [
+        "気持ち・後悔・評価"
+       ],
+       "text": "祖母の話をもっと聞いておけばよかったと思っている"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。P4 の目的の種類は synthetic_v1 では共鳴だが、synthetic.py が種類を渡さず、規則（欠かせない要素が無く、関心の型の要素も無い）で補完になる。関心は共鳴の目的のときだけ候補にする"
+    },
+    "synM_kyomei": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.interest.6",
+     "other_atoms": [
+      {
+       "id": "A.interest.6#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [
+        "気持ち・後悔・評価"
+       ],
+       "text": "祖母の話をもっと聞いておけばよかったと思っている"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.interest.6#1：気持ち・後悔・評価）"
+    }
+   }
+  },
+  "S41": {
+   "person": "P5",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "音響や照明など、イベントの裏方の技術を持つ人。",
+   "other": "ライブハウスで八年間、音響を担当しました。",
+   "r1": [
+    "R1"
+   ],
+   "r2": {
+    "label": "R1",
+    "basis": "",
+    "reason": "経験・同じ能力（音響を担当した）",
+    "sub": "経験"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.1",
+     "other_atoms": [
+      {
+       "id": "B.offer.1#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "ライブハウスで八年間、音響を担当しました"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C011",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.1#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S42": {
+   "person": "P5",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "音響や照明など、イベントの裏方の技術を持つ人。",
+   "other": "小規模な会場なら、照明の操作を担当できる。",
+   "r1": [
+    "R2"
+   ],
+   "r2": {
+    "label": "R2",
+    "basis": "迷う",
+    "reason": "照明は必要の例に入っている。同じ種類の役割の申告。条件「小規模な会場なら」を保つ"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.2",
+     "other_atoms": [
+      {
+       "id": "B.offer.2#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "小規模な会場なら、照明の操作を担当できる"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C012",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.2#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S43": {
+   "person": "P5",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "音響や照明など、イベントの裏方の技術を持つ人。",
+   "other": "スピーカーとミキサーを一式持っていて、貸し出せる。",
+   "r1": [
+    "R3"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P1",
+    "reason": "機材は資源。裏方の技術（能力）に応えない"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.state.have",
+     "other_atoms": [
+      {
+       "id": "B.state.have#2",
+       "kind": "力",
+       "basis": "資源",
+       "exclude": [],
+       "text": "スピーカーとミキサーを一式持っていて"
+      },
+      {
+       "id": "B.state.have#3",
+       "kind": "力",
+       "basis": "資源",
+       "exclude": [],
+       "text": "貸し出せる"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C018",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.state.have#2"
+      },
+      {
+       "cid": "C019",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.state.have#3"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S44": {
+   "person": "P5",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "音響や照明など、イベントの裏方の技術を持つ人。",
+   "other": "音楽を聴くのが好きで、週末はよくライブに行く。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "関門",
+    "reason": "聴く・行く（消費）"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.3",
+     "other_atoms": [
+      {
+       "id": "B.offer.3#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "消費"
+       ],
+       "text": "音楽を聴くのが好きで"
+      },
+      {
+       "id": "B.offer.3#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "消費"
+       ],
+       "text": "週末はよくライブに行く"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（B.offer.3#1：消費、B.offer.3#2：消費）"
+    }
+   }
+  },
+  "S45": {
+   "person": "P5",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "音響や照明など、イベントの裏方の技術を持つ人。",
+   "other": "税理士として、中小企業の会計を見てきた。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "無関係"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-1"
+     ],
+     "placed": "B.offer.4",
+     "other_atoms": [
+      {
+       "id": "B.offer.4#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "税理士として、中小企業の会計を見てきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C013",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-1#1",
+       "right": "B.offer.4#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S46": {
+   "person": "P5",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "若い表現者が活動を続けられる仕組みに関心がある人。",
+   "other": "若手の画家や音楽家が、作品だけで暮らしていけるかどうかに関心がある。",
+   "r1": [
+    "R4"
+   ],
+   "r2": {
+    "label": "R4",
+    "basis": "",
+    "reason": "同じ関心（若手が暮らしていけるか）。補完の目的なので、R4 だけでは画面に出さない"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.interest.1",
+     "other_atoms": [
+      {
+       "id": "B.interest.1#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "若手の画家や音楽家が、作品だけで暮らしていけるかどうかに関心がある"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    }
+   }
+  },
+  "S47": {
+   "person": "P5",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "若い表現者が活動を続けられる仕組みに関心がある人。",
+   "other": "若手の演劇グループに、稽古場を安く貸してきた。",
+   "r1": [
+    "R4",
+    "R1"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P2",
+    "reason": "稽古場を貸してきた（行い）。関心は書いていない（同じ領域の行いの候補）"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.interest.2",
+     "other_atoms": [
+      {
+       "id": "B.interest.2#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "若手の演劇グループに、稽古場を安く貸してきた"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    }
+   }
+  },
+  "S48": {
+   "person": "P5",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "若い表現者が活動を続けられる仕組みに関心がある人。",
+   "other": "有名な歌手のコンサートの切符を取るのが得意だ。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "切符を取るのが得意。別の領域"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.offer.5",
+     "other_atoms": [
+      {
+       "id": "B.offer.5#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "有名な歌手のコンサートの切符を取るのが得意だ"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C024",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.offer.5#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S49": {
+   "person": "P5",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "若い表現者が活動を続けられる仕組みに関心がある人。",
+   "other": "庭の手入れを頼まれることが多い。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "無関係"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.offer.6",
+     "other_atoms": [
+      {
+       "id": "B.offer.6#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "庭の手入れを頼まれることが多い"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C025",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.offer.6#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S50": {
+   "person": "P5",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "若い表現者が活動を続けられる仕組みに関心がある人。",
+   "other": "音楽教室に通い、ピアノを習い始めたところだ。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "習い始めた（学ぶ側）"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "A",
+     "need_fields": [
+      "A.necessity.p1.1-2"
+     ],
+     "placed": "B.offer.7",
+     "other_atoms": [
+      {
+       "id": "B.offer.7#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "音楽教室に通い"
+      },
+      {
+       "id": "B.offer.7#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "学ぶ側"
+       ],
+       "text": "ピアノを習い始めたところだ"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C026",
+       "dir": "N_by_O",
+       "cell": "A",
+       "left": "A.necessity.p1.1-2#1",
+       "right": "B.offer.7#1"
+      }
+     ],
+     "status": "1つ（文の一部）",
+     "why": "相手の文が 2 部品に切れ、外すものに当たる部品 1 つが候補から外れる（B.offer.7#2（学ぶ側））。残る部品だけで r2 の札（文の全体に付けた札）が当たるかは決めていない"
+    }
+   }
+  },
+  "S51": {
+   "person": "P6",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "高齢の方に、機器の使い方を教えてきた人。",
+   "other": "携帯電話の販売店で、高齢のお客さまに操作を教える講座を担当してきた。",
+   "r1": [
+    "R1"
+   ],
+   "r2": {
+    "label": "R1",
+    "basis": "",
+    "reason": "経験・同じ役割（操作を教える講座を担当）",
+    "sub": "経験"
+   },
+   "in": {
+    "synS": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.1"
+     ],
+     "placed": "A.offer.1",
+     "other_atoms": [
+      {
+       "id": "A.offer.1#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "携帯電話の販売店で、高齢のお客さまに操作を教える講座を担当してきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C012",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.1#1",
+       "right": "A.offer.1#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    },
+    "synS10": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.offer.1",
+     "other_atoms": [
+      {
+       "id": "A.offer.1#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "携帯電話の販売店で、高齢のお客さまに操作を教える講座を担当してきた"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C052",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.1#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S52": {
+   "person": "P6",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "高齢の方に、機器の使い方を教えてきた人。",
+   "other": "公民館でのスマートフォン相談会に、教える立場で関われる。",
+   "r1": [
+    "R2"
+   ],
+   "r2": {
+    "label": "R2",
+    "basis": "",
+    "reason": "同じ種類の役割（教える立場）の申告"
+   },
+   "in": {
+    "synS": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.1"
+     ],
+     "placed": "A.offer.2",
+     "other_atoms": [
+      {
+       "id": "A.offer.2#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "公民館でのスマートフォン相談会に、教える立場で関われる"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C013",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.1#1",
+       "right": "A.offer.2#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    },
+    "synS10": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.offer.2",
+     "other_atoms": [
+      {
+       "id": "A.offer.2#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "公民館でのスマートフォン相談会に、教える立場で関われる"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C053",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.2#1"
+      }
+     ],
+     "status": "1つ",
+     "why": ""
+    }
+   }
+  },
+  "S53": {
+   "person": "P6",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "高齢の方に、機器の使い方を教えてきた人。",
+   "other": "最新のスマートフォンの機能を調べるのが好きだ。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "調べるのが好き（消費・関心）"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.offer.3",
+     "other_atoms": [
+      {
+       "id": "A.offer.3#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "消費"
+       ],
+       "text": "最新のスマートフォンの機能を調べるのが好きだ"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.offer.3#1：消費）"
+    }
+   }
+  },
+  "S54": {
+   "person": "P6",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "高齢の方に、機器の使い方を教えてきた人。",
+   "other": "祖父にスマートフォンの使い方を教えたいと思っている。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "関門",
+    "reason": "希望（教えたいと思っている）"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.offer.4",
+     "other_atoms": [
+      {
+       "id": "A.offer.4#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "希望",
+        "気持ち・後悔・評価"
+       ],
+       "text": "祖父にスマートフォンの使い方を教えたいと思っている"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.offer.4#1：希望・気持ち・後悔・評価）"
+    }
+   }
+  },
+  "S55": {
+   "person": "P6",
+   "need_ref": "1-1",
+   "must": true,
+   "need": "高齢の方に、機器の使い方を教えてきた人。",
+   "other": "中古の端末を何台か持っていて、練習用に貸し出せる。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P1",
+    "reason": "端末は資源。教える役割に応えない"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-1"
+     ],
+     "placed": "A.offer.5",
+     "other_atoms": [
+      {
+       "id": "A.offer.5#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "中古の端末を何台か持っていて"
+      },
+      {
+       "id": "A.offer.5#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "練習用に貸し出せる"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C054",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.5#1"
+      },
+      {
+       "cid": "C055",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-1#1",
+       "right": "A.offer.5#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S56": {
+   "person": "P6",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "人と人の孤立を防ぐ、地域の仕組みに関心がある人。",
+   "other": "一人暮らしの高齢者が孤立しないための、見守りの仕組みに関心がある。",
+   "r1": [
+    "R4"
+   ],
+   "r2": {
+    "label": "R4",
+    "basis": "",
+    "reason": "同じ関心（孤立を防ぐ仕組み）。補完の目的なので、R4 だけでは画面に出さない"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.interest.1",
+     "other_atoms": [
+      {
+       "id": "A.interest.1#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "一人暮らしの高齢者が孤立しないための、見守りの仕組みに関心がある"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    }
+   }
+  },
+  "S57": {
+   "person": "P6",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "人と人の孤立を防ぐ、地域の仕組みに関心がある人。",
+   "other": "民生委員として、地域の一人暮らしの方を訪ねてきた。",
+   "r1": [
+    "R4",
+    "R1"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "P2",
+    "reason": "訪ねてきた（経験）。関心は書いていない（同じ領域の行いの候補）"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.interest.2",
+     "other_atoms": [
+      {
+       "id": "A.interest.2#1",
+       "kind": "関心",
+       "basis": null,
+       "exclude": [],
+       "text": "民生委員として、地域の一人暮らしの方を訪ねてきた"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "関心の欄に置かれる（r1 の札）。求める側の目的の種類が補完で、関心は共鳴の目的のときだけ候補にする"
+    }
+   }
+  },
+  "S58": {
+   "person": "P6",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "人と人の孤立を防ぐ、地域の仕組みに関心がある人。",
+   "other": "SNS で友人が多いことを、自慢に思っている。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "自慢に思っている（気持ち）"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.offer.6",
+     "other_atoms": [
+      {
+       "id": "A.offer.6#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [
+        "気持ち・後悔・評価"
+       ],
+       "text": "SNS で友人が多いことを、自慢に思っている"
+      }
+     ],
+     "candidates": [],
+     "status": "なし",
+     "why": "外すもの（関門）に当たり、どの部品も候補から外れる（A.offer.6#1：気持ち・後悔・評価）"
+    }
+   }
+  },
+  "S59": {
+   "person": "P6",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "人と人の孤立を防ぐ、地域の仕組みに関心がある人。",
+   "other": "車の運転が好きで、遠出をよくする。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "無関係"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.offer.7",
+     "other_atoms": [
+      {
+       "id": "A.offer.7#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "車の運転が好きで"
+      },
+      {
+       "id": "A.offer.7#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "遠出をよくする"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C064",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.7#1"
+      },
+      {
+       "cid": "C065",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.7#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  },
+  "S60": {
+   "person": "P6",
+   "need_ref": "1-2",
+   "must": false,
+   "need": "人と人の孤立を防ぐ、地域の仕組みに関心がある人。",
+   "other": "人付き合いは苦手だが、近所の人とはあいさつを交わしている。",
+   "r1": [
+    "説明できない"
+   ],
+   "r2": {
+    "label": "説明できない",
+    "basis": "",
+    "reason": "あいさつ（関心は書いていない）"
+   },
+   "in": {
+    "synS10": {
+     "need_who": "B",
+     "need_fields": [
+      "B.necessity.p1.1-2"
+     ],
+     "placed": "A.offer.8",
+     "other_atoms": [
+      {
+       "id": "A.offer.8#1",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "人付き合いは苦手だが"
+      },
+      {
+       "id": "A.offer.8#2",
+       "kind": "力",
+       "basis": "申告",
+       "exclude": [],
+       "text": "近所の人とはあいさつを交わしている"
+      }
+     ],
+     "candidates": [
+      {
+       "cid": "C066",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.8#1"
+      },
+      {
+       "cid": "C067",
+       "dir": "O_by_N",
+       "cell": "A",
+       "left": "B.necessity.p1.1-2#1",
+       "right": "A.offer.8#2"
+      }
+     ],
+     "status": "複数",
+     "why": "相手の文が節で 2 部品に切れ、残る部品が 2 つ。r2 の札をどの候補に当てるか（全部に同じ札か・どれか一つか）は決めていない"
+    }
+   }
+  }
+ }
+}

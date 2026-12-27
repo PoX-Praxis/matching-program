@@ -29,10 +29,11 @@ class LocalHttp:
             h["X-Api-Key"] = self.api_key
         return h
 
-    def body(self, prompt, max_tokens, schema=None):
+    def body(self, prompt, max_tokens, schema=None, effort=None):
         """schema（質問の方式・指示書91 だけ）：{"name", "schema"}。答えの形を JSON スキーマで縛る（response_format）。
+        effort（指示書92 の explain-v11-low の質問の段だけ）：この 1 回の reasoning_effort。
         無ければ前と同じ中身（ほかの版の送る中身は変わらない）。"""
-        d = self.decoding
+        d = dict(self.decoding, **({"reasoning_effort": effort} if effort else {}))
         b = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "temperature": d["temperature"],
              "top_p": d["top_p"], "seed": d["seed"], "max_tokens": max_tokens, "reasoning_effort": d["reasoning_effort"]}
         if self.engine == "llamacpp":
@@ -43,9 +44,9 @@ class LocalHttp:
             b["response_format"] = {"type": "json_schema", "json_schema": {"name": schema["name"], "schema": schema["schema"], "strict": True}}
         return b
 
-    def complete(self, prompt, max_tokens, schema=None):
+    def complete(self, prompt, max_tokens, schema=None, effort=None):
         """返り値: {text, reasoning, finish_reason, usage, timings, t_send, t_first, t_first_content, t_end}（時刻は clock の値）。"""
-        body = self.body(prompt, max_tokens) if schema is None else self.body(prompt, max_tokens, schema)
+        body = self.body(prompt, max_tokens) if schema is None else self.body(prompt, max_tokens, schema, effort)
         req = urllib.request.Request(self.base_url + "/v1/chat/completions", data=json.dumps(body).encode("utf-8"),
                                      headers=self._headers("text/event-stream" if self.stream else "application/json"))
         out = {"text": "", "reasoning": "", "finish_reason": None, "usage": None, "timings": None, "t_send": self.clock(),

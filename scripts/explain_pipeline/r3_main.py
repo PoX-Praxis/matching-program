@@ -1,6 +1,9 @@
 """r3 の練習用 50 組を、ジョブの中（127.0.0.1 の vLLM）か偽のサーバーで流し、記録を書く（指示書91 追補2 §3 の 1・2・§4）。
 
-  python3 scripts/explain_pipeline/r3_main.py --out OUTDIR --base-url http://127.0.0.1:8000 [--origin エポック秒] [--vllm-log ログ]
+  python3 scripts/explain_pipeline/r3_main.py --out OUTDIR --base-url http://127.0.0.1:8000 [--version explain-v11] [--origin エポック秒] [--vllm-log ログ]
+
+版（--version）：explain-v10（下見の 1 回目・既定）・explain-v11・explain-v11-low（指示書92 の下見の 2 回目）。質問のファイルと、
+質問の段だけの考える深さは版の設定から（explain-v11-low だけ low）。
 
 書くもの（OUTDIR。r3 は架空の文なので、文も残す）：
 - calls.jsonl：呼び出しごと（送った文・その sha256・答えの文・考えた文・止まった理由・token・時刻）。1 回ごとに足す
@@ -32,6 +35,7 @@ from explain_pipeline import vllm_log as VL  # noqa: E402
 import explanation as X  # noqa: E402
 
 VERSION = "explain-v10"
+VERSIONS = ("explain-v10", "explain-v11", "explain-v11-low")      # r3 で流せる版（質問の方式の版だけ）
 
 
 def log(*a):
@@ -58,26 +62,31 @@ def main(argv=None):
     ap.add_argument("--pairs", default=None, help="組の一覧（無ければ練習用 50 組。sha256 を確かめる）")
     ap.add_argument("--vllm-log", default="")
     ap.add_argument("--timeout", type=int, default=1800, help="1 回の呼び出しの上限（秒）")
+    ap.add_argument("--version", default=VERSION, choices=VERSIONS)
     a = ap.parse_args(argv)
     origin = a.origin if a.origin is not None else time.time()
     os.makedirs(a.out, exist_ok=True)
     for name in ("calls.jsonl", "needs.jsonl", "pairs.jsonl"):
         if os.path.exists(os.path.join(a.out, name)):
             raise SystemExit("止めました: もう書いた記録がある（作り直さない）")
-    cfg = RT.load(env={}, version=VERSION)
+    cfg = RT.load(env={}, version=a.version)
     if not RT.questions(cfg):
         raise SystemExit("質問の方式の版ではない")
     mt = RT.question_max_tokens(cfg) or int(cfg["generation"]["max_tokens"])
+    effort = RT.question_reasoning_effort(cfg)
+    sha = cfg["prompts"]["label_sha256"]
     pairs = R3.load(a.pairs)
-    shutil.copyfile(RT.VERSIONS[VERSION], os.path.join(a.out, "config.toml"))
+    shutil.copyfile(RT.VERSIONS[a.version], os.path.join(a.out, "config.toml"))
     rec = {"version": RT.version_id(cfg), "version_key": RT.version_key(cfg, X.SCHEMA_VERSION, X.RELATION_RULE_VERSION),
            "versions": RT.version_record(cfg, "hf_jobs"), "config_sha256": cfg.get("_path_sha256"), "image": cfg["engine"]["image"],
            "serve_args": HJ.vllm_serve_args(cfg), "batch_invariant": bool(cfg["engine"]["batch_invariant"]),
-           "decoding": {**EP.from_runtime(cfg, a.base_url, None).decoding, "max_tokens_questions": mt},
+           "decoding": {**EP.from_runtime(cfg, a.base_url, None).decoding, "max_tokens_questions": mt,
+                        **({"reasoning_effort_questions": effort} if effort else {})},
+           "questions_prompt_sha256": sha,
            "pairs_file": a.pairs or os.path.relpath(R3.FILE, R3._ROOT), "pairs_sha256": R3.SHA256 if a.pairs is None else None,
            "pairs": len(pairs), "origin": origin, "t_start": round(time.time() - origin, 3), "state": "running"}
     _dump(os.path.join(a.out, "record.json"), rec)
-    log("r3 start", "pairs", len(pairs), "max_tokens", mt)
+    log("r3 start", rec["version"], "pairs", len(pairs), "max_tokens", mt, "effort", effort or rec["decoding"]["reasoning_effort"])
     ep = EP.from_runtime(cfg, a.base_url, None, timeout=a.timeout)
     n = {"calls": 0}
 
@@ -95,7 +104,7 @@ def main(argv=None):
         _append(os.path.join(a.out, "needs.jsonl"), nd)
 
     try:
-        res = R3.run(pairs, ep, mt, origin=origin, clock=time.time, on_call=on_call, on_pair=on_pair, on_need=on_need)
+        res = R3.run(pairs, ep, mt, origin=origin, clock=time.time, on_call=on_call, on_pair=on_pair, on_need=on_need, sha=sha, effort=effort)
         res = {k: v for k, v in res.items() if k != "calls"}
         _dump(os.path.join(a.out, "results.json"), res)
         rec["state"] = "done"

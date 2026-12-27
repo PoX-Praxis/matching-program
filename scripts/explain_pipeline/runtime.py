@@ -23,7 +23,10 @@ VERSIONS = {"explain-v06": os.path.join(_ROOT, "config", "explain_v06.toml"), "p
             "explain-v07": os.path.join(_ROOT, "config", "explain_v07.toml"),           # 指示書83（選ぶ段 v0.3）・指示書84 で既定
             "explain-v08": os.path.join(_ROOT, "config", "explain_v08.toml"),           # 指示書86（選ぶ段 v0.4。既定ではない）
             "explain-v09": os.path.join(_ROOT, "config", "explain_v09.toml"),           # 指示書90（ラベル v0.4・小分け。既定ではない）
-            "explain-v10": os.path.join(_ROOT, "config", "explain_v10.toml")}           # 指示書91（質問の方式・選ぶ段 v0.5。既定ではない）
+            "explain-v10": os.path.join(_ROOT, "config", "explain_v10.toml"),           # 指示書91（質問の方式・選ぶ段 v0.5。既定ではない）
+            "explain-v11": os.path.join(_ROOT, "config", "explain_v11.toml"),           # 指示書92（質問 v0.2。既定ではない）
+            "explain-v11-low": os.path.join(_ROOT, "config", "explain_v11_low.toml")}   # 指示書92（質問 v0.2・質問の段だけ low。既定ではない）
+EFFORTS = ("low", "medium", "high")                                     # reasoning_effort の値
 PLACEMENT_ENV = {"n_gpu_layers": "POX_EXPLAIN_N_GPU_LAYERS", "n_cpu_moe": "POX_EXPLAIN_N_CPU_MOE"}
 CELLS_ENV = "EXPLAIN_CELLS"
 BOUND_ENV = "EXPLAIN_BOUND_FOR_NO_PURPOSE"      # 目的の欄が無い人の縛りの目的（指示書81 追補1 §3-3。既定は切る）
@@ -117,6 +120,9 @@ def questions(cfg):
             raise ValueError("質問の方式の選ぶ段は v0.5")
     if cfg["pipeline"].get("question_max_tokens") is not None and not v:
         raise ValueError("質問の段の上限は質問の方式のときだけ")
+    e = cfg["pipeline"].get("question_reasoning_effort")
+    if e is not None and (not v or e not in EFFORTS):
+        raise ValueError("質問の段の考える深さは、質問の方式のときだけ・low／medium／high")
     return v
 
 
@@ -125,6 +131,13 @@ def question_max_tokens(cfg):
     無ければ None（選ぶ段と同じ [generation] max_tokens）。上限で止まった答えは形の失敗（length）。"""
     n = cfg["pipeline"].get("question_max_tokens")
     return int(n) if n is not None else None
+
+
+def question_reasoning_effort(cfg):
+    """質問の段（求めの質問・組の質問）だけの reasoning_effort（指示書92 §3・`[pipeline] question_reasoning_effort`）。
+    無ければ None（[generation] reasoning_effort のまま）。選ぶ段は [generation] のまま。"""
+    e = cfg["pipeline"].get("question_reasoning_effort")
+    return str(e) if e is not None else None
 
 
 def cells(cfg):
@@ -151,6 +164,8 @@ def _strip_part(cfg):
     if questions(cfg):                                                 # 質問の方式（指示書91）：規則の版と答えの形のスキーマ
         from . import questions as QS
         out["questions"] = [QS.RULES_VERSION, QS.SCHEMAS_SHA256] + ([question_max_tokens(cfg)] if question_max_tokens(cfg) else [])
+        if question_reasoning_effort(cfg):                             # 質問の段だけの考える深さ（指示書92）。無い版の鍵は前と同じ
+            out["questions"].append({"reasoning_effort": question_reasoning_effort(cfg)})
     return out
 
 
@@ -220,8 +235,9 @@ def version_key(cfg, schema_version=None, relation_rule_version=None):
 
 def _questions_record(cfg):
     from . import questions as QS
-    return {"rules": QS.RULES_VERSION, "prompt_sha256": QS.SHA256, "schemas_sha256": QS.SCHEMAS_SHA256,
-            "schemas": {k: QS.schema_sha256(k) for k in QS.SCHEMAS}, "max_tokens": question_max_tokens(cfg)}
+    return {"rules": QS.RULES_VERSION, "prompt_sha256": cfg["prompts"]["label_sha256"], "schemas_sha256": QS.SCHEMAS_SHA256,
+            "schemas": {k: QS.schema_sha256(k) for k in QS.SCHEMAS}, "max_tokens": question_max_tokens(cfg),
+            **({"reasoning_effort": question_reasoning_effort(cfg)} if question_reasoning_effort(cfg) else {})}
 
 
 def version_record(cfg, backend, gpu=None, code_commit=None, extra=None):

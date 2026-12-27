@@ -30,7 +30,9 @@ QUOTE_MAX = 40
 # 安全の確かめ（引用の実在・目的への所属・向き・連絡先・禁止の語・名前・「あなた」・組に無い数値・根拠の印）は当てる
 PIPELINE_PROMPT1_SHA = "02ec1ca8362431e8caafd0dd59c62e461e532e53ec5632f4d16beb268c7e9f6e"
 # ラベル v0.4（指示書90・explain-v09。候補を小分けにして読ませる）で作ったカードも、流れのカード
-PIPELINE_PROMPT1_SHAS = (PIPELINE_PROMPT1_SHA, "a26a2aa02898c91112c21df14318b0a8cdcfb8dee78be95f37f171c7c9b5aff7")
+PIPELINE_PROMPT1_SHAS = (PIPELINE_PROMPT1_SHA, "a26a2aa02898c91112c21df14318b0a8cdcfb8dee78be95f37f171c7c9b5aff7",
+                         # 質問の方式（指示書91・explain-v10）で作ったカードも、流れのカード
+                         "acb05d68bcf5d4056123d4658198219d02bc281fa4a69e35af73fb2403a1b153")
 
 V, T = "⟦V⟧", "⟦T⟧"                      # 記号のままの HTML の中の呼び方（見る人・相手）
 

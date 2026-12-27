@@ -37,6 +37,12 @@ _LW_B = r"(?<![A-Za-z0-9_])" + _LW + r"(?![A-Za-z0-9_])"
 # かっこ書き（（…）・(…)）は前の語への添え書きなので、後ろの助詞は前の語のもの：かっこごと消し、助詞は残す
 LABEL_WORD_RE = re.compile(r"（" + _LW_B + r"）|\(" + _LW_B + r"\)|(?:「" + _LW_B + r"」|『" + _LW_B + r"』|“" + _LW_B + r"”|" + _LW_B + r")"
                            + "[" + LABEL_PARTICLES + "]?", re.I)
+# 質問の方式（指示書91・explain-v10）：選ぶ段 v0.5 がラベルの説明に same_field を足したので、消す語にも same_field を足す
+# （この版だけ。ほかの版の消し方と表示の禁止の語 forbid-v0.5 は変えない）
+_LWQ = "(?:" + "|".join(re.escape(w) for w in sorted(X.LABEL_WORDS + ("same_field",), key=len, reverse=True)) + ")"
+_LWQ_B = r"(?<![A-Za-z0-9_])" + _LWQ + r"(?![A-Za-z0-9_])"
+LABEL_WORD_RE_Q = re.compile(r"（" + _LWQ_B + r"）|\(" + _LWQ_B + r"\)|(?:「" + _LWQ_B + r"」|『" + _LWQ_B + r"』|“" + _LWQ_B + r"”|" + _LWQ_B
+                             + r")" + "[" + LABEL_PARTICLES + "]?", re.I)
 
 
 def card_ref(fk, viewer_who):
@@ -66,14 +72,15 @@ def citations(F, viewer_who, bound_for=()):
     return out
 
 
-def base_purposes(need_who, viewer_who, pid, labels, atoms, F, META, bound_for=()):
+def base_purposes(need_who, viewer_who, pid, labels, atoms, F, META, bound_for=(), same_field=False):
     """need_who の目的 × 相手の文（ラベルの向き pid）。目的の状態を、確かめの後のラベルの A の組で決める（5 回目）。
-    縛りの目的（bound_for。指示書81 追補1 §3-3）は B の組で、resolves だけを使う。"""
+    縛りの目的（bound_for。指示書81 追補1 §3-3）は B の組で、resolves だけを使う。
+    same_field（質問の方式・指示書91 §5）：共鳴の目的では same_field も状態に数える（関係は部品の欄から。関心の部品なら R4）。"""
     A = {a["id"]: a for a in atoms}
     out = []
     for order, p in enumerate(PR.purposes(atoms, F, META, need_who, bound_for)):
         side_ids = p["side_ids"]
-        shown = PR.BOUND_USE if p.get("bound") else SHOWN_LINKS
+        shown = PR.BOUND_USE if p.get("bound") else (SHOWN_LINKS + ("same_field",) if same_field and p["kind"] == "共鳴" else SHOWN_LINKS)
         mine = [v for v in labels.values() if v["cand"]["dir"] == pid and v["cand"]["left"] in side_ids]
         elements = []
         for v in sorted(mine, key=lambda v: v["cand"]["pair"]):
@@ -81,6 +88,8 @@ def base_purposes(need_who, viewer_who, pid, labels, atoms, F, META, bound_for=(
                 continue
             L, R = A[v["cand"]["left"]], A[v["cand"]["right"]]
             rel = "R4" if v["final"] == "same_interest" else REL5.get(R.get("basis"))
+            if v["final"] == "same_field" and not rel and R["kind"] == "関心":
+                rel = "R4"
             if v["final"] in shown and rel:
                 elements.append({"need_ref": card_ref(L["field"], viewer_who), "must": bool(META.get(L["field"].split("#")[0], {}).get("必須")),
                                  "need_quote": L["text"], "offer_ref": card_ref(R["field"], viewer_who), "offer_quote": R["text"], "relation": rel})
@@ -126,7 +135,7 @@ def bad_text(t, names):
     return out
 
 
-def select(raw, meta, atoms, names, strip_labels=False, counter=None):
+def select(raw, meta, atoms, names, strip_labels=False, counter=None, label_re=None):
     """選ぶ段のプロンプト 1 つの出力 → 目的ごとの {chosen, meaning, unknown, why_not, ok, why}。
     strip_labels（既定は切・2026-11-26）：確かめの前に、① と why_not からラベルの語を機械で消す（目的ごとの数を label_words_removed に）。"""
     A = {a["id"]: a for a in atoms}
@@ -150,9 +159,9 @@ def select(raw, meta, atoms, names, strip_labels=False, counter=None):
         meaning = [m for m in (it or {}).get("meaning") or [] if isinstance(m, dict)]
         removed = {}
         if strip_labels:
-            meaning = [{**m, "text": strip_label_words(m.get("text"), removed)} for m in meaning]
+            meaning = [{**m, "text": strip_label_words(m.get("text"), removed, label_re)} for m in meaning]
             if it is not None and it.get("why_not"):
-                it = {**it, "why_not": strip_label_words(it.get("why_not"), removed)}
+                it = {**it, "why_not": strip_label_words(it.get("why_not"), removed, label_re)}
             if counter is not None:
                 counter["label_words_removed"] = counter.get("label_words_removed", 0) + removed.get("label_words_removed", 0)
         for m in meaning:
@@ -199,12 +208,14 @@ def strip_ids(t, counter=None):
     return t
 
 
-def strip_label_words(t, counter=None):
-    """① の中のラベルの語（X.LABEL_WORDS）を機械で消す（LABEL_WORD_RE の規則）。消した数を counter["label_words_removed"] に足す。"""
+def strip_label_words(t, counter=None, rx=None):
+    """① の中のラベルの語（X.LABEL_WORDS）を機械で消す（LABEL_WORD_RE の規則）。消した数を counter["label_words_removed"] に足す。
+    rx：消す規則（質問の方式は LABEL_WORD_RE_Q。無ければ LABEL_WORD_RE）。"""
     t = str(t or "")
-    n = len(LABEL_WORD_RE.findall(t))
+    rx = rx or LABEL_WORD_RE
+    n = len(rx.findall(t))
     if n:
-        t = _tidy(LABEL_WORD_RE.sub("", t))
+        t = _tidy(rx.sub("", t))
     if counter is not None:
         counter["label_words_removed"] = counter.get("label_words_removed", 0) + n
     return t
@@ -274,15 +285,15 @@ def need_title(F, META, who):
 
 
 def make_card(viewer_who, people, F, META, atoms, labels, sel, meta, pairs, label_sha, select_sha, counter=None, generation=None,
-              bound_for=()):
+              bound_for=(), same_field=False):
     """people: {"A": {"name", "tag", "has_purposes"}, "B": …}。sel: {"A_need": select の結果, "B_need": …}。
     generation: カードの generation の model・revision・decoding（無ければ 5・6 回目の値）。
     bound_for: 縛りの目的を足す人（目的の欄が無い人。スイッチを入れたときだけ。指示書81 追補1 §3-3）。"""
     target_who = "B" if viewer_who == "A" else "A"
     fwd_lab, rev_lab = ("N_by_O", "O_by_N") if viewer_who == "A" else ("O_by_N", "N_by_O")
     fwd_sel, rev_sel = f"{viewer_who}_need", f"{target_who}_need"
-    base_f = base_purposes(viewer_who, viewer_who, fwd_lab, labels, atoms, F, META, bound_for)
-    base_r = base_purposes(target_who, viewer_who, rev_lab, labels, atoms, F, META, bound_for)
+    base_f = base_purposes(viewer_who, viewer_who, fwd_lab, labels, atoms, F, META, bound_for, same_field)
+    base_r = base_purposes(target_who, viewer_who, rev_lab, labels, atoms, F, META, bound_for, same_field)
     has_bound = tuple(w for w in bound_for if any(p.get("bound") for p in PR.purposes(atoms, F, META, w, bound_for)))
     tag = {w: people[w]["tag"] for w in ("A", "B")}
     nec = {w: (tag[w] if people[w]["has_purposes"] else None) for w in ("A", "B")}

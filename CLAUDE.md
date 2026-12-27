@@ -130,6 +130,13 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - ラベル v0.4（`docs/prompts/explanation_label_v0.4.txt`・a26a2aa0…）：定義の文は v0.3 と同じ・一覧は一つ・区分けの文字を見せない。小分けは `prompts.label_batches`（同じ左の部品ごと・10 組まで・Q01…・種 0）、答えの読みは `runner.read_batch`（区分けに合わなければ unclear に下げて数える・崩れたらその向きを止める）
   - 版 explain-v09（`config/explain_v09.toml`・鍵 explain-v09:7256a09c…・`[pipeline] label_batch_size`・`label_seed`）。既定は explain-v07 のまま。`explanation.is_pipeline` はラベル v0.3・v0.4 のカードを流れのカードと見る
   - PC の一式：`--version explain-v09`（out_v09）・架空の組 4 つ（`[fictional_v09]`）・採点 `score_t90.py`（正式の合否はモデルの答えのまま・確かめの後は参考。KAORU の決定 2026-12-27・報告90 §9）。入力の合計は v0.3 の 3〜5 倍（KAORU×PA 7,922→34,967 token。今回の診断では受け入れる）
+- [ ] 指示書91 順1（質問の方式・explain-v10）は報告して止まった（`docs/reports/91.md`）。マージは KAORU。順3（120b で r3 の練習用だけ）は KAORU の別の許可の後
+  - 質問のプロンプト `docs/prompts/explanation_questions_v0.1.txt`（acb05d68…。節ごとに指示書91 の文と一字同じ）・答えの形 10 個（`questions.SCHEMAS`・ed7b9ead…）・規則の版 q91-v1（`scripts/explain_pipeline/questions.py`）
+  - 求めの質問（部品ごと・否定の句だけは外す・目的の文と「関心がある人」は種類を機械で決め N3 だけ）→ 組の質問（1 回に 1 組・候補 A だけ・種類はモデルの答えで選ぶ・C は N3 が はい／わからない のときだけ）→ 語句の確かめ（落ちた質問の「はい」だけ下げる）→ 判定表 → 今の機械の確かめ。ラベルは「AI の答えのまま」と「確かめの後」の 2 つ
+  - 形の失敗はその組だけ わからない。向きの中で形の失敗が送った回数の 1 割を超えたら、その向きを止める（make_pair は failed・questions）
+  - 選ぶ段 v0.5（`explanation_select_v0.5.txt`・4f0e8848…）：v0.4 に same_field の説明を足し fails_if を外しただけ。same_field は共鳴の目的だけに渡し状態に数える（補完は「目的が補完」と残す）
+  - 版 explain-v10（`config/explain_v10.toml`・鍵 explain-v10:cef61a7b…・`[pipeline] questions`）。既定は explain-v07 のまま。推論先にはスキーマを渡したときだけ response_format を送る。replay は断る
+  - 判定表は `scripts/t91_table_check.py` で全組み合わせ（81・27・81・729）が同じ。回数と token は `scripts/t91_count.py`（KAORU×PA 90 回・59,467〜77,386 token）。偽の推論先は `tests/t91_fake.py`（テスト 631〜640）。KAORU×PA の偽の通しは `local/t91_fake/` だけ
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

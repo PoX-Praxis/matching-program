@@ -142,6 +142,12 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 起動：`python scripts/explain_pipeline/hf_job.py r3-launch --kaoru-permitted YYYY-MM-DD`（許可の引数が無ければ動かない・1 回だけ `local/t91_r3/launch.json`・割り当て待ち 2 時間・中身は timeout 3300）。見積もり 59 回・入力 36,107〜46,149 token・約 6.5〜10 分・約 $0.54〜0.82（上限 約 $4.58）。出力は `local/t91_r3/run/`
   - 順3（予備の 1 回）は 2026-12-28 に済んだ（報告91 §10。もう起動しない）：H200・54 回・形の失敗 0・落ちた「はい」0・1 回の出力 中央 1,327 token・12.0 秒・起動 190 秒・全体 871 秒・約 $1.21。参考：言い過ぎ 4/17・見つける力 26/30（T006・T012・T045 を除く）
   - 採点の直し（KAORU の決定 2026-12-28・別の PR）：言い過ぎは正解が関係なし・わからないの組を合わせて数える／練習用は T006・T012・T045 を参考にし除いた数と全部の数の両方（`--aside`）／stage4 は 11 組（`t91_r3_score.STAGE4_EXCLUDE`）・テスト 649
+- [ ] 指示書92 順1（質問 v0.2・explain-v11／explain-v11-low・下見の 2 回目の準備）は報告して止まった（`docs/reports/92.md`）。マージと下見の 2 回目の起動は KAORU が決める（まだ許可されていない）
+  - 質問 v0.2 `docs/prompts/explanation_questions_v0.2.txt`（9d48f140…）：N1・N2・A1・A2・B1・B2・I1・I2 を指示書92 §2 の文に・求めの例（N1〜N3 をすべて聞くときだけ）・行いの例 1 行。ほかは v0.1 と一字同じ。規則の版は q91-v2 のまま
+  - 版 explain-v11（`config/explain_v11.toml`・鍵 explain-v11:d63a8e24…・medium）・explain-v11-low（`config/explain_v11_low.toml`・鍵 explain-v11-low:14d4f07d…・`[pipeline] question_reasoning_effort = "low"`：質問の段だけ low・選ぶ段は medium）。どちらも既定ではない。質問のファイルは版の label_sha256 で選ぶ
+  - 起動：`python scripts/explain_pipeline/hf_job.py t92-launch --kaoru-permitted YYYY-MM-DD`（1 つのジョブ・1 つの vLLM で v11 → v11-low の順・50 組ずつ・1 回だけ `local/t92_r3/launch.json`・歯止めは 1 回目と同じ）。出力は `local/t92_r3/run/medium`・`low`
+  - 見積もり：1 つの版で最大 59 回・入力 40,687〜53,426 token（v0.1 より 13〜16 % 多い）。ジョブ全体 約 20〜27 分・約 $1.7〜2.2（low は測っていない。上限 約 $4.58）
+  - 採点 `scripts/t92_r3_score.py --run local/t92_r3/run`：2 つを並べ、§5 の決まり（47 組・AI の答えのまま・low を使う条件・段階 4 の条件）を流す前に固定した。テスト 650〜656
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

@@ -22,7 +22,6 @@ FILE = os.path.join(_ROOT, "data", "explanation_bench", "r3", "r3_practice.json"
 SHA256 = "c94ae6543d8d5ba6d386468406a982dc0494522b7c38a16b985a9fe195483822"
 SENT = ("need", "offer")                                     # AI に送る文に入れる欄（これだけ）
 HIDDEN = ("label", "need_type", "need_condition", "offer_field", "decided_by", "condition_flag", "reference")   # 送らない（§2）
-STAGE4_EXCLUDE = ("T080", "T095", "T108", "T099", "T114")   # 段階 4 で外す id（§3 の 5。練習用には無い）
 MACHINE_SOURCE = {"補完の目的": "行い", "共鳴の目的": "関心"}
 
 

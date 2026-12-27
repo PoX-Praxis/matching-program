@@ -10,7 +10,9 @@
 - 本番では相手の文を節に切ってから聞く。r3 は一文のまま聞くので、節に切ったときの読み分けは、この試しでは分からない
 - 記録：組ごとの答え・写した語句・考えた文・2 つのラベル・条件の印・理由・token・時間（架空の文なので残す）と、送った文（呼び出しごと）
 - 指示書92（下見の 2 回目）：質問のファイル（sha）と、質問の段だけの考える深さ（effort）を版の設定から渡す（explain-v11・explain-v11-low）。
-  無ければ前のまま（質問 v0.1・推論先の設定の深さ。explain-v10）"""
+  無ければ前のまま（質問 v0.1・推論先の設定の深さ。explain-v10）
+- 指示書94（試験用を PC で 1 回）：途中で止まったときに続きから流せるように、前に答えた求めの記録を渡せる（needs）。
+  渡した求めは聞き直さない。無ければ前のまま"""
 import hashlib
 import json
 import os
@@ -53,14 +55,16 @@ def machine_kind(p):
     return None
 
 
-def run(pairs, endpoint, max_tokens, origin=None, clock=time.time, on_call=None, on_pair=None, on_need=None, sha=None, effort=None):
+def run(pairs, endpoint, max_tokens, origin=None, clock=time.time, on_call=None, on_pair=None, on_need=None, sha=None, effort=None,
+        needs=None):
     """組を id の順に流す。endpoint.complete(prompt, max_tokens, schema=…[, effort=…])。
     sha: 質問のファイル（None なら v0.1）。effort: 質問の段だけの reasoning_effort（None なら推論先の設定のまま）。
     on_call(呼び出しの記録)・on_need(求めの記録)・on_pair(組の記録)：1 回ごとに呼ぶ（途中で止まっても、そこまでを書けるように）。
+    needs：前に答えた求めの記録 {need_id: 記録}（続きから流すとき・指示書94）。その求めは聞き直さない。返り値の needs にも入る。
     返り値: {"needs": {need_id: 記録}, "pairs": [組の記録], "calls": [呼び出しの記録], "counts": questions.direction_counts の形}。"""
     origin = clock() if origin is None else origin
     sha = sha or QS.SHA256
-    calls, needs, pairs_out, quotes = [], {}, [], {}
+    calls, needs, pairs_out, quotes = [], dict(needs or {}), [], {}
 
     def send(call, prompt, name):
         r, rr = RN._call(endpoint, "label", call, prompt, max_tokens, origin, clock, schema={"name": name, "schema": QS.SCHEMAS[name]},

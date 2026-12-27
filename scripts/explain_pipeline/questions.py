@@ -1,5 +1,8 @@
 """質問の方式（指示書91・段階 3・explain-v10）。ラベルの段の代わりに、AI に「はい・いいえ・わからない」で答える質問をし、
 ラベルは機械の判定表で決める。本文は docs/prompts/explanation_questions_v0.1.txt（指示書91 の文のまま。sha256 を固定）。
+質問 v0.2（指示書92・explain-v11）は docs/prompts/explanation_questions_v0.2.txt（指示書92 の文のまま。書いていない所は v0.1 と一字同じ）。
+どの質問のファイルを使うかは、版の設定のラベルの段の sha256（sha）で選ぶ。無ければ v0.1（explain-v10 は前のまま）。
+v0.2 の求めの例（節「EX 求め」）は、N1〜N3 をすべて聞くときだけ質問の後に足す（N3 だけのときは足さない。指示書92 §2-1）。
 
 - 求めの質問（§2）：求めの部品ごとに 1 回。N1・N2 で種類（行い・物など・両方）を決め、N3 で条件があるかを聞く。
   補完の目的の文は行い、共鳴の目的の文と「〜に関心（興味）がある人」は関心と機械が決め、N3 だけを聞く。
@@ -29,6 +32,10 @@ from . import guards as GD
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FILE = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v0.1.txt")
 SHA256 = "acb05d68bcf5d4056123d4658198219d02bc281fa4a69e35af73fb2403a1b153"   # 指示書91 の質問の文（直さない）
+FILE_V02 = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v0.2.txt")
+SHA256_V02 = "9d48f1408aa80382cdf6f7d6f38ce781bf619d095d34fa10fb673dee3b2e46ed"   # 指示書92 の質問 v0.2（直さない）
+FILES = {SHA256: FILE, SHA256_V02: FILE_V02}                     # 質問のファイル（sha256 → ファイル）
+NEED_EXAMPLES = "EX 求め"         # 求めの例の節（v0.2 だけ。N1〜N3 をすべて聞くときだけ足す）
 RULES_VERSION = "q91-v2"          # 語句の確かめ・判定表・形の確かめ・先に外す・条件の印の規則の版（版の鍵に入る。v2 は追補1）
 
 YES, NO, UNK = "はい", "いいえ", "わからない"
@@ -58,18 +65,19 @@ _EDGE = "「」『』“”\"'、。，．,."          # 前後から除く：�
 _PH = re.compile(r"@@([A-Z_]+)@@")
 _SENT = re.compile(r"[^。]+。?")             # 部品の一文（atoms.build_atoms と同じ切り方）
 
-_SECTIONS = None
+_SECTIONS = {}
 
 
-def sections():
-    """質問のファイルの節（=== 名前 === ごと）。sha256 が違えば ValueError。"""
-    global _SECTIONS
-    if _SECTIONS is None:
-        t = open(FILE, encoding="utf-8").read()
-        if hashlib.sha256(t.encode("utf-8")).hexdigest() != SHA256:
+def sections(sha=SHA256):
+    """質問のファイルの節（=== 名前 === ごと）。sha: どの質問のファイルか（既定は v0.1）。知らない sha・sha256 が違えば ValueError。"""
+    if sha not in _SECTIONS:
+        if sha not in FILES:
+            raise ValueError("知らない質問のプロンプト")
+        t = open(FILES[sha], encoding="utf-8").read()
+        if hashlib.sha256(t.encode("utf-8")).hexdigest() != sha:
             raise ValueError("質問のプロンプトの sha256 が違う")
-        _SECTIONS = {k: v.rstrip("\n") for k, v in re.findall(r"^=== (.+?) ===\n(.*?)(?=^=== |\Z)", t, re.S | re.M)}
-    return _SECTIONS
+        _SECTIONS[sha] = {k: v.rstrip("\n") for k, v in re.findall(r"^=== (.+?) ===\n(.*?)(?=^=== |\Z)", t, re.S | re.M)}
+    return _SECTIONS[sha]
 
 
 def _fill(tpl, values):
@@ -119,15 +127,17 @@ def schema_sha256(name):
     return hashlib.sha256(json.dumps(SCHEMAS[name], ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def need_prompt(sentence, part, n3_only):
-    s = sections()
+def need_prompt(sentence, part, n3_only, sha=SHA256):
+    s = sections(sha)
     qs = ("N3",) if n3_only else NEED_Q
-    return _fill(s["NEED"], {"SENTENCE": sentence, "PART": part, "QUESTIONS": "\n".join(s[q] for q in qs),
-                             "FORMAT": fmt(need_fields(n3_only))})
+    q = "\n".join(s[x] for x in qs)
+    if not n3_only and NEED_EXAMPLES in s:              # v0.2：N1〜N3 をすべて聞くときだけ、質問の後に例を足す
+        q += "\n\n" + s[NEED_EXAMPLES]
+    return _fill(s["NEED"], {"SENTENCE": sentence, "PART": part, "QUESTIONS": q, "FORMAT": fmt(need_fields(n3_only))})
 
 
-def pair_prompt(need_sentence, need_part, offer_sentence, offer_part, kind, with_c):
-    s = sections()
+def pair_prompt(need_sentence, need_part, offer_sentence, offer_part, kind, with_c, sha=SHA256):
+    s = sections(sha)
     qs = KIND_Q[kind] + (("C",) if with_c else ())
     return _fill(s["PAIR"], {"NEED_SENTENCE": need_sentence, "NEED_PART": need_part, "OFFER_SENTENCE": offer_sentence,
                              "OFFER_PART": offer_part, "QUESTIONS": "\n".join(s[q] for q in qs), "EXAMPLES": s["EX " + kind],
@@ -284,12 +294,12 @@ def need_atoms(atoms, x, F):
     return keep, drop
 
 
-def ask_need(send, call, u, mk):
-    """求めの質問を 1 回（§2）。u: 一文と見る部分（unit の形）。mk: 機械で決めた種類（machine_kind）か None。
+def ask_need(send, call, u, mk, sha=SHA256):
+    """求めの質問を 1 回（§2）。u: 一文と見る部分（unit の形）。mk: 機械で決めた種類（machine_kind）か None。sha: 質問のファイル。
     返り値: (求めの記録, 写した語句 か None)。記録の kind_raw は AI の答えのままの種類、kind は確かめの後の種類（形の失敗なら None）。"""
     fields = need_fields(bool(mk))
     name = schema_name("need", n3_only=bool(mk))
-    r, rr = send(call, need_prompt(u["sentence"], u["part"], bool(mk)), name)
+    r, rr = send(call, need_prompt(u["sentence"], u["part"], bool(mk), sha), name)
     why, ans = read(r, fields)
     nd = {"call": call, "machine_kind": mk, "schema": name, "fail": why, "answers": {}, "demoted": {},
           "n3_quote_fail": None, "kind_raw": None, "kind": None, **_tokens(rr)}
@@ -318,11 +328,11 @@ def new_pair(**kw):
             "prompt_tokens": 0, "completion_tokens": 0, "seconds": None}
 
 
-def ask_pair(send, call, nd, nu, ou, gate=False, pr=None):
+def ask_pair(send, call, nd, nu, ou, gate=False, pr=None, sha=SHA256):
     """組の質問を 1 回（§3・§4）。先に外す・語句の確かめ・判定表・今の機械の確かめ・条件の印（追補1）を含む。
     nd: 求めの記録（ask_need）。nu・ou: 求め・相手の一文と見る部分（unit の形）。先に外す・条件の確かめは見る部分（part）で見る。
     gate: 関門（§1）が相手の部品の引用に当たるか（当たれば、確かめの後のラベルを わからない に下げる）。
-    pr: 組の記録（new_pair）。返り値: (組の記録, 写した語句 か None)。聞かない組では send を呼ばない。"""
+    pr: 組の記録（new_pair）。sha: 質問のファイル。返り値: (組の記録, 写した語句 か None)。聞かない組では send を呼ばない。"""
     pr = pr if pr is not None else new_pair()
     pr["kind_raw"], pr["kind"] = nd["kind_raw"], nd["kind"]
 
@@ -346,7 +356,7 @@ def ask_pair(send, call, nd, nu, ou, gate=False, pr=None):
     with_c = nd["answers"].get("N3") in (YES, UNK)
     fields = pair_fields(kind, with_c)
     name = schema_name("pair", kind, with_c=with_c)
-    r, rr = send(call, pair_prompt(nu["sentence"], nu["part"], ou["sentence"], ou["part"], kind, with_c), name)
+    r, rr = send(call, pair_prompt(nu["sentence"], nu["part"], ou["sentence"], ou["part"], kind, with_c, sha), name)
     why, ans = read(r, fields)
     pr.update(asked=True, call=call, with_c=with_c, fail=why, schema=name, **_tokens(rr))
     if why:
@@ -385,8 +395,8 @@ def held(pairs):
     return {pr["cand"]: HOLD[pr["condition_flag"]] for pr in pairs.values() if pr["condition_flag"] in HOLD}
 
 
-def ask_direction(send, pid, x, order, cands, atoms, F, META):
-    """1 つの向き（x の求め × 相手）。send(呼び出しの番号, プロンプト, スキーマの名前) → (答え, 記録の 1 行)。
+def ask_direction(send, pid, x, order, cands, atoms, F, META, sha=SHA256):
+    """1 つの向き（x の求め × 相手）。send(呼び出しの番号, プロンプト, スキーマの名前) → (答え, 記録の 1 行)。sha: 質問のファイル。
     order: この向きの候補の番号の並び（C001…）。返り値: {"labels", "needs", "pairs", "counts", "texts"}。
     labels は checks.check_labels と同じ形（cand・link＝AI の答えのまま・final＝確かめの後・why・lab）。texts は写した語句（文）。"""
     A = {a["id"]: a for a in atoms}
@@ -394,7 +404,7 @@ def ask_direction(send, pid, x, order, cands, atoms, F, META):
     dropped = {a["id"] for a in drop}
     needs, pairs, texts, labels = {}, {}, {"needs": {}, "pairs": {}}, {}
     for n, a in enumerate(keep, 1):
-        nd, q = ask_need(send, f"{pid}.n{n:02d}", unit(a, F), machine_kind(a, META))
+        nd, q = ask_need(send, f"{pid}.n{n:02d}", unit(a, F), machine_kind(a, META), sha)
         needs[a["id"]] = {"call": nd["call"], "atom": a["id"], **nd}
         if q is not None:
             texts["needs"][nd["call"]] = q
@@ -407,7 +417,7 @@ def ask_direction(send, pid, x, order, cands, atoms, F, META):
             pairs[cid] = pr
             continue
         pr, q = ask_pair(send, f"{pid}.{cid}", needs[L["id"]], unit(L, F), unit(R, F),
-                         gate=bool(R["kind"] in ("力", "関心") and R["exclude"]), pr=pr)
+                         gate=bool(R["kind"] in ("力", "関心") and R["exclude"]), pr=pr, sha=sha)
         if q is not None:
             texts["pairs"][pr["call"]] = q
         pairs[cid] = pr

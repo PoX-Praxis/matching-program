@@ -32,7 +32,9 @@ PIPELINE_PROMPT1_SHA = "02ec1ca8362431e8caafd0dd59c62e461e532e53ec5632f4d16beb26
 # ラベル v0.4（指示書90・explain-v09。候補を小分けにして読ませる）で作ったカードも、流れのカード
 PIPELINE_PROMPT1_SHAS = (PIPELINE_PROMPT1_SHA, "a26a2aa02898c91112c21df14318b0a8cdcfb8dee78be95f37f171c7c9b5aff7",
                          # 質問の方式（指示書91・explain-v10）で作ったカードも、流れのカード
-                         "acb05d68bcf5d4056123d4658198219d02bc281fa4a69e35af73fb2403a1b153")
+                         "acb05d68bcf5d4056123d4658198219d02bc281fa4a69e35af73fb2403a1b153",
+                         # 質問 v0.2（指示書92・explain-v11・explain-v11-low）で作ったカードも、流れのカード
+                         "9d48f1408aa80382cdf6f7d6f38ce781bf619d095d34fa10fb673dee3b2e46ed")
 
 V, T = "⟦V⟧", "⟦T⟧"                      # 記号のままの HTML の中の呼び方（見る人・相手）
 

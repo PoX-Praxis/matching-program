@@ -8,6 +8,12 @@
   python scripts/explain_pipeline/hf_job.py r3-plan
   python scripts/explain_pipeline/hf_job.py r3-launch --kaoru-permitted <KAORU が許可した日 YYYY-MM-DD>
   python scripts/explain_pipeline/hf_job.py r3-watch <job_id>
+  python scripts/explain_pipeline/hf_job.py t92-plan
+  python scripts/explain_pipeline/hf_job.py t92-launch --kaoru-permitted <KAORU が許可した日 YYYY-MM-DD>
+  python scripts/explain_pipeline/hf_job.py t92-watch <job_id>
+t92（指示書92 §4・下見の 2 回目）：r3 と同じ起動・歯止め・許可の引数・1 回だけ。1 つのジョブ・1 つの vLLM で、r3 の練習用 50 組を
+explain-v11（medium）→ explain-v11-low（質問の段だけ low）の順に、続けて 1 回ずつ流す。記録は local/t92_r3/run/medium と low に分けて置く。
+1 回だけ（local/t92_r3/launch.json があれば起動しない）。vLLM の起動の引数は 2 つの版で同じ（入れ物・エンジンの設定は explain-v10 と同じ）
 
 r3（指示書91 追補2 §4）：explain-v10 の設定のまま（入れ物・vLLM の起動の引数・送る生成の設定は config/explain_v10.toml から）、
 1 つのジョブで r3 の練習用 50 組だけを順に流す（KAORU×PA は流さない）。r3-launch は --kaoru-permitted が無ければ動かない。
@@ -55,6 +61,14 @@ R3_CODE += [os.path.join("config", "explain_v10.toml"), os.path.join("data", "ex
 R3_PREFIX, R3_NAME = "private-t91r3", "pox-t91-r3"
 R3_LOCAL = os.path.join(_ROOT, "local", "t91_r3")
 R3_MARK = os.path.join(R3_LOCAL, "launch.json")        # 起動の記録（あれば、もう起動しない）
+R3_PLAN = {"key": "t91", "version": R3_VERSION, "runs": (("explain-v10", ""),), "prefix": R3_PREFIX, "name": R3_NAME,
+           "local": R3_LOCAL, "code": R3_CODE}
+# 下見の 2 回目（指示書92 §4）：質問 v0.2 と 2 つの版の設定も渡す
+T92_CODE = R3_CODE + [os.path.join("docs", "prompts", "explanation_questions_v0.2.txt"),
+                      os.path.join("config", "explain_v11.toml"), os.path.join("config", "explain_v11_low.toml")]
+T92_PLAN = {"key": "t92", "version": "explain-v11", "runs": (("explain-v11", "medium"), ("explain-v11-low", "low")),
+            "prefix": "private-t92r3", "name": "pox-t92-r3", "local": os.path.join(_ROOT, "local", "t92_r3"), "code": T92_CODE}
+PLANS = {"t91": R3_PLAN, "t92": T92_PLAN}
 PERMIT = "--kaoru-permitted"
 JST = timezone(timedelta(hours=9))
 
@@ -142,10 +156,10 @@ def cost(j):
             "queued_seconds": None if not (j.started_at and j.created_at) else (j.started_at - j.created_at).total_seconds()}
 
 
-def r3_cfg():
+def r3_cfg(version=R3_VERSION):
     sys.path[:0] = [os.path.dirname(_HERE)]
     from explain_pipeline import runtime as RT
-    return RT.load(env={}, version=R3_VERSION)
+    return RT.load(env={}, version=version)
 
 
 _R3_WAIT = """import os, sys, time, urllib.request
@@ -166,10 +180,12 @@ for i in range(limit):
 print("[kp] server not ready", flush=True); sys.exit(1)"""
 
 
-def r3_job_script(cfg, prefix=R3_PREFIX, work="/work", out="/out", serve=None, python="python3", check_version=True, port=None, tmp="/tmp"):
+def r3_job_script(cfg, prefix=R3_PREFIX, work="/work", out="/out", serve=None, python="python3", check_version=True, port=None, tmp="/tmp",
+                  runs=R3_PLAN["runs"]):
     """r3 のジョブの中で動かす bash。全体を timeout（[hf_jobs] max_run_seconds）で包み、動き出してから 55 分で止める。
     serve・python・check_version・port・tmp は偽のサーバーで通すときだけ替える（ジョブでは版の設定の vLLM・python3・版の確かめあり・
-    vLLM は入れ物の中の 127.0.0.1:8000）。"""
+    vLLM は入れ物の中の 127.0.0.1:8000）。runs：(版, 出力の下のフォルダ) の並び。この順に、同じ vLLM で続けて流す
+    （指示書92：explain-v11 → explain-v11-low。前の版が失敗しても次の版は流す。下のフォルダが空なら出力の直下）。"""
     from explain_pipeline import hfjobs as HJ
     e, h = cfg["engine"], cfg["hf_jobs"]
     if serve is None:
@@ -193,9 +209,15 @@ def r3_job_script(cfg, prefix=R3_PREFIX, work="/work", out="/out", serve=None, p
         f"cat > {T}/r3_wait.py <<'PY'\n{_R3_WAIT}\nPY",
         f"{py} {T}/r3_wait.py \"$VPID\" {int(h['ready_timeout_seconds'])} {port} || {{ cp {T}/r3_vllm.log {out}/vllm.log; exit 1; }}",
         f"echo \"[kp] startup_seconds $({py} -c \"import time; print(round(time.time() - $T0, 1))\")\"",
-        f"{py} {T}/r3code/scripts/explain_pipeline/r3_main.py --out {out} --base-url http://127.0.0.1:{port} --origin \"$T0\" "
-        f"--vllm-log {T}/r3_vllm.log",
-        "RC=$?",
+        "RC=0",
+        *[line for ver, sub in runs for line in (
+            f"mkdir -p {shlex.quote(out + '/' + sub if sub else out)}",
+            f"echo \"[kp] run {ver}\"",
+            f"{py} {T}/r3code/scripts/explain_pipeline/r3_main.py --version {shlex.quote(ver)} --out {shlex.quote(out + '/' + sub if sub else out)} "
+            f"--base-url http://127.0.0.1:{port} --origin \"$T0\" --vllm-log {T}/r3_vllm.log",
+            "R=$?",
+            f"echo \"[kp] run {ver} rc $R\"",
+            "[ $R -eq 0 ] || RC=$R")],
         f"(nvidia-smi > {out}/nvidia_smi_end.txt 2>&1) || true",
         f"cp {T}/r3_vllm.log {out}/vllm.log",
         f"echo \"[kp] rc $RC vllm error lines $(grep -ci error {T}/r3_vllm.log || true)\"",
@@ -210,11 +232,11 @@ def r3_job_script(cfg, prefix=R3_PREFIX, work="/work", out="/out", serve=None, p
             "echo \"[kp] done\"\n")
 
 
-def r3_spec(cfg):
+def r3_spec(cfg, plan=R3_PLAN):
     """Jobs に送る形（run_job の引数）。入れ物・GPU・時間の上限は版の設定から。割り当て待ちは 2 時間まで（scheduling_timeout）。"""
     h = cfg["hf_jobs"]
-    return {"image": cfg["engine"]["image"], "command": ["bash", "-c", r3_job_script(cfg)], "flavor": h["flavor"], "timeout": h["timeout"],
-            "scheduling_timeout": int(h["schedule_timeout_seconds"]), "name": R3_NAME,
+    return {"image": cfg["engine"]["image"], "command": ["bash", "-c", r3_job_script(cfg, prefix=plan["prefix"], runs=plan["runs"])],
+            "flavor": h["flavor"], "timeout": h["timeout"], "scheduling_timeout": int(h["schedule_timeout_seconds"]), "name": plan["name"],
             "env": {"HF_HUB_DISABLE_TELEMETRY": "1", "VLLM_NO_USAGE_STATS": "1", "DO_NOT_TRACK": "1"}}
 
 
@@ -224,11 +246,11 @@ def r3_max_cost(cfg):
     return round(int(h["max_run_seconds"]) / 3600 * float(h["price_per_hour"]), 3)
 
 
-def r3_bundle(out_dir):
+def r3_bundle(out_dir, code=R3_CODE):
     """r3 のジョブに渡す一式（コード・表・プロンプト・設定・r3 の練習用）を out_dir/code に作る。"""
     if os.path.exists(out_dir):
         shutil.rmtree(out_dir)
-    for rel in R3_CODE:
+    for rel in code:
         dst = os.path.join(out_dir, "code", rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(os.path.join(_ROOT, rel), dst)
@@ -250,27 +272,31 @@ def r3_permission(argv, today=None):
     return v
 
 
-def r3_launch(argv, api=None, bucket=None, mark=R3_MARK, bundle_dir=None, clock=time.time):
-    """許可の引数を確かめ、1 回だけ起動する（起動の前に起動の記録を書く）。返り値: 起動の記録。"""
+def r3_launch(argv, api=None, bucket=None, mark=None, bundle_dir=None, clock=time.time, plan=R3_PLAN):
+    """許可の引数を確かめ、1 回だけ起動する（起動の前に起動の記録を書く）。返り値: 起動の記録。
+    plan：R3_PLAN（下見の 1 回目）か T92_PLAN（下見の 2 回目。指示書92）。mark が無ければ plan の local/launch.json。"""
     permitted = r3_permission(argv)
+    mark = mark or os.path.join(plan["local"], "launch.json")
     if os.path.exists(mark):
-        raise SystemExit("止めました: もう 1 回起動している（local/t91_r3/launch.json がある。作り直さない）")
-    cfg = r3_cfg()
-    spec = r3_spec(cfg)
+        raise SystemExit(f"止めました: もう 1 回起動している（{os.path.relpath(mark, _ROOT)} がある。作り直さない）")
+    cfg = r3_cfg(plan["version"])
+    spec = r3_spec(cfg, plan)
     if api is None:
         J, api, bucket = _jobs()
     else:
         J = None
-    files = r3_bundle(bundle_dir or os.path.join(R3_LOCAL, "bundle"))
-    api.sync_bucket(source=bundle_dir or os.path.join(R3_LOCAL, "bundle"), dest=f"hf://buckets/{bucket}/{R3_PREFIX}", delete=True, quiet=True)
+    bdir = bundle_dir or os.path.join(plan["local"], "bundle")
+    files = r3_bundle(bdir, plan["code"])
+    api.sync_bucket(source=bdir, dest=f"hf://buckets/{bucket}/{plan['prefix']}", delete=True, quiet=True)
     os.makedirs(os.path.dirname(mark), exist_ok=True)
-    rec = {"kaoru_permitted": permitted, "version": R3_VERSION, "name": R3_NAME, "flavor": spec["flavor"], "image": spec["image"],
+    rec = {"kaoru_permitted": permitted, "version": plan["version"], "runs": [v for v, _ in plan["runs"]], "name": plan["name"],
+           "flavor": spec["flavor"], "image": spec["image"],
            "max_cost_usd": r3_max_cost(cfg), "bundle_files": len(files), "launched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
            "job_id": None}
     json.dump(rec, open(mark, "w", encoding="utf-8"), ensure_ascii=False, indent=1)     # 起動の前に書く（失敗しても 2 回目は起こさない）
     vol = (J._volume if J else (lambda **k: k))
     vols = [vol(type="bucket", source=bucket, mount_path="/work", read_only=True),
-            vol(type="bucket", source=bucket, mount_path="/out", path=f"out/{R3_NAME}", read_only=False)]
+            vol(type="bucket", source=bucket, mount_path="/out", path=f"out/{plan['name']}", read_only=False)]
     job = api.run_job(volumes=vols, **spec)
     rec["job_id"] = job.id
     json.dump(rec, open(mark, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -322,20 +348,22 @@ def main(argv=None):
     if cmd == "bundle":
         print(json.dumps({"files": len(bundle(opt("--pairs"), opt("--dir")))}))
         return
-    if cmd == "r3-plan":
-        cfg = r3_cfg()
-        s = r3_spec(cfg)
+    plan = PLANS["t92" if cmd.startswith("t92-") else "t91"]
+    if cmd in ("r3-plan", "t92-plan"):
+        cfg = r3_cfg(plan["version"])
+        s = r3_spec(cfg, plan)
         print(json.dumps({"name": s["name"], "flavor": s["flavor"], "timeout": s["timeout"], "scheduling_timeout": s["scheduling_timeout"],
-                          "max_run_seconds": cfg["hf_jobs"]["max_run_seconds"], "max_cost": r3_max_cost(cfg), "files": len(R3_CODE)}))
+                          "max_run_seconds": cfg["hf_jobs"]["max_run_seconds"], "max_cost": r3_max_cost(cfg), "files": len(plan["code"]),
+                          "runs": [v for v, _ in plan["runs"]]}))
         return
-    if cmd == "r3-launch":
-        rec = r3_launch(argv)
+    if cmd in ("r3-launch", "t92-launch"):
+        rec = r3_launch(argv, plan=plan)
         print(json.dumps({k: rec[k] for k in ("job_id", "name", "flavor", "max_cost_usd", "kaoru_permitted")}, ensure_ascii=False), flush=True)
         J, api, B = _jobs()
-        res = r3_watch(rec["job_id"], api)
+        res = r3_watch(rec["job_id"], api, r3_cfg(plan["version"]))
         print("done", json.dumps(res), flush=True)
-        files = J.fetch_outputs(B.split("/")[0], R3_NAME, os.path.join(R3_LOCAL, "run"))
-        left = [f.path for f in api.list_bucket_tree(B, recursive=True) if getattr(f, "type", "file") == "file" and f.path.startswith(R3_PREFIX)]
+        files = J.fetch_outputs(B.split("/")[0], plan["name"], os.path.join(plan["local"], "run"))
+        left = [f.path for f in api.list_bucket_tree(B, recursive=True) if getattr(f, "type", "file") == "file" and f.path.startswith(plan["prefix"])]
         if left:
             api.batch_bucket_files(B, delete=left)
         print(json.dumps({"fetched_and_deleted": len(files), "inputs_deleted": len(left)}), flush=True)
@@ -384,9 +412,9 @@ def main(argv=None):
         print(json.dumps({"deleted": len(left), "left": len(pick())}))
     elif cmd == "cost":
         print(json.dumps(cost(api.inspect_job(job_id=argv[1]))))
-    elif cmd == "r3-watch":
-        print("done", json.dumps(r3_watch(argv[1], api)), flush=True)
-        files = J.fetch_outputs(B.split("/")[0], R3_NAME, os.path.join(R3_LOCAL, "run"))
+    elif cmd in ("r3-watch", "t92-watch"):
+        print("done", json.dumps(r3_watch(argv[1], api, r3_cfg(plan["version"]))), flush=True)
+        files = J.fetch_outputs(B.split("/")[0], plan["name"], os.path.join(plan["local"], "run"))
         print(json.dumps({"fetched_and_deleted": len(files)}), flush=True)
 
 

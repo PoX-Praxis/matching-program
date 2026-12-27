@@ -101,8 +101,9 @@ def fake_run(spec, ntok, over):
             "need_kinds_raw": q["need_kinds_raw"]}
 
 
-def count_r3(pairs, ntok, over):
-    """r3 の回数と入力の token（求めの質問は need_id ごとに 1 回。組の質問は種類と C で幅）。"""
+def count_r3(pairs, ntok, over, sha=None):
+    """r3 の回数と入力の token（求めの質問は need_id ごとに 1 回。組の質問は種類と C で幅）。sha: 質問のファイル（None なら v0.1）。"""
+    sha = sha or QS.SHA256
     from explain_pipeline import r3 as R3
     kinds_asked = ("行い", "物など", "両方")
     by_need, order = {}, []
@@ -118,7 +119,7 @@ def count_r3(pairs, ntok, over):
         mk = R3.machine_kind(p0)
         u = R3.whole(p0["need"])
         tot["need_calls"] += 1
-        tot["need_tokens"] += ntok(QS.need_prompt(u["sentence"], u["part"], bool(mk))) + over
+        tot["need_tokens"] += ntok(QS.need_prompt(u["sentence"], u["part"], bool(mk), sha)) + over
 
         def pair_cost(kind, with_c):
             n, t = 0, 0
@@ -126,7 +127,7 @@ def count_r3(pairs, ntok, over):
                 if kind != "関心" and QS.OFFER_INTEREST_END.search(p["offer"]):
                     continue
                 n += 1
-                t += ntok(QS.pair_prompt(p["need"], p["need"], p["offer"], p["offer"], kind, with_c)) + over
+                t += ntok(QS.pair_prompt(p["need"], p["need"], p["offer"], p["offer"], kind, with_c, sha)) + over
             return n, t
         opts = [pair_cost(k, c) for k in ((mk,) if mk else kinds_asked) for c in (False, True)]
         tot["pair_calls_min"] += min(n for n, _ in opts)
@@ -152,8 +153,12 @@ def main():
     ntok, over = counter(opt("--tokenizer"))
     if "--r3" in args:
         from explain_pipeline import r3 as R3
-        t = count_r3(R3.load(), ntok, over)
-        print(f"r3: 求めの質問 {t['need_calls']} 回 {t['need_tokens']} token・組の質問 {t['pair_calls_min']}〜{t['pair_calls_max']} 回 "
+        sha = None
+        if opt("--version"):                                   # 質問のファイルは版の設定から（explain-v11・explain-v11-low は v0.2）
+            from explain_pipeline import runtime as RT
+            sha = RT.load(env={}, version=opt("--version"))["prompts"]["label_sha256"]
+        t = count_r3(R3.load(), ntok, over, sha)
+        print(f"r3（{opt('--version') or 'explain-v10'}）: 求めの質問 {t['need_calls']} 回 {t['need_tokens']} token・組の質問 {t['pair_calls_min']}〜{t['pair_calls_max']} 回 "
               f"{t['pair_tokens_min']}〜{t['pair_tokens_max']} token・合計 {t['calls_min']}〜{t['calls_max']} 回 {t['tokens_min']}〜{t['tokens_max']} token"
               f"・ファイルの種類と条件のとおりなら {t['calls_file']} 回 {t['tokens_file']} token")
         if opt("--json"):

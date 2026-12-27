@@ -8,7 +8,9 @@
   先に外す・語句の確かめ・判定表・条件の印も同じ。部品に切る・関門（否定など）は使わない（r3 に入れていないため）
 - AI に送る文に入れるのは need と offer だけ。label・need_type・need_condition・offer_field・decided_by・condition_flag・reference は入れない
 - 本番では相手の文を節に切ってから聞く。r3 は一文のまま聞くので、節に切ったときの読み分けは、この試しでは分からない
-- 記録：組ごとの答え・写した語句・考えた文・2 つのラベル・条件の印・理由・token・時間（架空の文なので残す）と、送った文（呼び出しごと）"""
+- 記録：組ごとの答え・写した語句・考えた文・2 つのラベル・条件の印・理由・token・時間（架空の文なので残す）と、送った文（呼び出しごと）
+- 指示書92（下見の 2 回目）：質問のファイル（sha）と、質問の段だけの考える深さ（effort）を版の設定から渡す（explain-v11・explain-v11-low）。
+  無ければ前のまま（質問 v0.1・推論先の設定の深さ。explain-v10）"""
 import hashlib
 import json
 import os
@@ -51,16 +53,19 @@ def machine_kind(p):
     return None
 
 
-def run(pairs, endpoint, max_tokens, origin=None, clock=time.time, on_call=None, on_pair=None, on_need=None):
-    """組を id の順に流す。endpoint.complete(prompt, max_tokens, schema=…)。
+def run(pairs, endpoint, max_tokens, origin=None, clock=time.time, on_call=None, on_pair=None, on_need=None, sha=None, effort=None):
+    """組を id の順に流す。endpoint.complete(prompt, max_tokens, schema=…[, effort=…])。
+    sha: 質問のファイル（None なら v0.1）。effort: 質問の段だけの reasoning_effort（None なら推論先の設定のまま）。
     on_call(呼び出しの記録)・on_need(求めの記録)・on_pair(組の記録)：1 回ごとに呼ぶ（途中で止まっても、そこまでを書けるように）。
     返り値: {"needs": {need_id: 記録}, "pairs": [組の記録], "calls": [呼び出しの記録], "counts": questions.direction_counts の形}。"""
     origin = clock() if origin is None else origin
+    sha = sha or QS.SHA256
     calls, needs, pairs_out, quotes = [], {}, [], {}
 
     def send(call, prompt, name):
-        r, rr = RN._call(endpoint, "label", call, prompt, max_tokens, origin, clock, schema={"name": name, "schema": QS.SCHEMAS[name]})
-        c = {"call": call, "schema": name, "max_tokens": max_tokens, "prompt": prompt,
+        r, rr = RN._call(endpoint, "label", call, prompt, max_tokens, origin, clock, schema={"name": name, "schema": QS.SCHEMAS[name]},
+                         effort=effort)
+        c = {"call": call, "schema": name, "max_tokens": max_tokens, **({"reasoning_effort": effort} if effort else {}), "prompt": prompt,
              "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(), "text": r.get("text"), "reasoning": r.get("reasoning"),
              "finish_reason": r.get("finish_reason"), "usage": r.get("usage"), **{k: rr.get(k) for k in ("t_send", "t_end", "error")}}
         calls.append(c)
@@ -71,13 +76,13 @@ def run(pairs, endpoint, max_tokens, origin=None, clock=time.time, on_call=None,
     for p in pairs:
         nid = p["need_id"]
         if nid not in needs:
-            nd, q = QS.ask_need(send, f"{nid}.need", whole(p["need"]), machine_kind(p))
+            nd, q = QS.ask_need(send, f"{nid}.need", whole(p["need"]), machine_kind(p), sha)
             needs[nid] = {"need_id": nid, **nd, "quotes": q, "reasoning": calls[-1]["reasoning"]}
             if on_need:
                 on_need(needs[nid])
         nd = needs[nid]
         pr, q = QS.ask_pair(send, f"{p['id']}.pair", nd, whole(p["need"]), whole(p["offer"]), gate=False,
-                            pr=QS.new_pair(id=p["id"], need_id=nid))
+                            pr=QS.new_pair(id=p["id"], need_id=nid), sha=sha)
         pr["quotes"] = q
         pr["reasoning"] = calls[-1]["reasoning"] if pr["asked"] else None
         pr["need_answers"], pr["need_demoted"], pr["machine_kind"] = nd["answers"], nd["demoted"], nd["machine_kind"]

@@ -118,14 +118,16 @@ class FakeQ:
         self.inject, self.calls, self.n = inject, [], 0
         self.prompts = [] if keep_prompts else None
 
-    def complete(self, prompt, max_tokens, schema=None):
+    def complete(self, prompt, max_tokens, schema=None, **kw):
+        """kw：effort（指示書92 の explain-v11-low の質問の段だけ）。渡されたら calls に残す。"""
         i = self.n
         self.n += 1
         p = parse_prompt(prompt)
         if self.prompts is not None:
             self.prompts.append(prompt)
         kind = self.inject(i, prompt, (schema or {}).get("name")) if self.inject else None
-        self.calls.append({"i": i, "stage": p["stage"], "schema": (schema or {}).get("name"), "inject": kind, "max_tokens": max_tokens})
+        self.calls.append({"i": i, "stage": p["stage"], "schema": (schema or {}).get("name"), "inject": kind, "max_tokens": max_tokens,
+                           **({"effort": kw["effort"]} if "effort" in kw else {})})
         if p["stage"] != "select" and schema is None:
             raise AssertionError("質問の段にスキーマが無い")
         if kind == "error":

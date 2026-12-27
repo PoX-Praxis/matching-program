@@ -140,6 +140,8 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 追補1：条件はラベルを下げず、印 condition_flag（C いいえ → 違う・わからない → 分からない・はい／聞かない → なし・cond_clash → 違う）。印は AI の答えのままと確かめの後の 2 つ。違う・分からないの組は記録だけ（選ぶ段・カード・状態に渡さない）
   - 追補2：質問の段の上限 4,000（選ぶ段は 30,000）。r3 の練習用 `data/explanation_bench/r3/r3_practice.json`（c94ae654…・試験用は置かない）・流し方 `scripts/explain_pipeline/r3.py`（一文のまま・同じ関数・送らない欄はテスト 643）・ジョブの中 `r3_main.py`・採点 `scripts/t91_r3_score.py`（外す id stage4）・テスト 642〜648
   - 起動：`python scripts/explain_pipeline/hf_job.py r3-launch --kaoru-permitted YYYY-MM-DD`（許可の引数が無ければ動かない・1 回だけ `local/t91_r3/launch.json`・割り当て待ち 2 時間・中身は timeout 3300）。見積もり 59 回・入力 36,107〜46,149 token・約 6.5〜10 分・約 $0.54〜0.82（上限 約 $4.58）。出力は `local/t91_r3/run/`
+  - 順3（予備の 1 回）は 2026-12-28 に済んだ（報告91 §10。もう起動しない）：H200・54 回・形の失敗 0・落ちた「はい」0・1 回の出力 中央 1,327 token・12.0 秒・起動 190 秒・全体 871 秒・約 $1.21。参考：言い過ぎ 4/17・見つける力 26/30（T006・T012・T045 を除く）
+  - 採点の直し（KAORU の決定 2026-12-28・別の PR）：言い過ぎは正解が関係なし・わからないの組を合わせて数える／練習用は T006・T012・T045 を参考にし除いた数と全部の数の両方（`--aside`）／stage4 は 11 組（`t91_r3_score.STAGE4_EXCLUDE`）・テスト 649
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

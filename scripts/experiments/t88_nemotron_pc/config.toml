@@ -75,6 +75,13 @@ enable_thinking = false
 
 # [prompts]・[pipeline] は書かない：選んだ版の設定から読む（t88_common.load_config）
 
+[t93]
+# 4 回目（指示書93）：r3 の練習用 50 組（架空の文）を、explain-v11 の質問（質問 v0.2・規則 q91-v2・答えの形は questions.SCHEMAS）で流す。
+# モデル・入れ物・起動の設定・生成の設定は上と同じ（考える機能を切る・温度 0・seed 0・同時 1・cache_prompt false）。違うのは 1 回の上限だけ
+questions_version = "explain-v11"
+max_tokens = 1000         # 考える機能を切るので 1,000。上限で止まれば形の失敗
+out = "t93/run"           # 出力（リポジトリの local/ の下）。記録があれば流さない（1 回だけ）
+
 [grammar]
 # 出力の形（JSON）を、プロンプトの外の文法の縛りで守らせる（指示書76 と同じ考え：項目・並び・ラベルの値だけを縛る。句の長さや中身は縛らない）
 label = "schemas/label_v0.3.schema.json"

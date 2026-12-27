@@ -36,3 +36,35 @@ class NemotronEndpoint(EP.LocalHttp):
                 "repeat_penalty": g["repeat_penalty"], "cache_prompt": False,
                 "chat_template_kwargs": {"enable_thinking": bool(g["enable_thinking"])},
                 "response_format": {"type": "json_schema", "json_schema": {"name": stage, "schema": self.schemas[stage]["schema"]}}}
+
+
+class NemotronQuestionsEndpoint(EP.LocalHttp):
+    """4 回目（指示書93）の推論先：質問の方式（explain-v11 の質問 v0.2）を PC の llama-server に送る。
+    生成の設定・考える機能を切る・cache_prompt は指示書88 と同じ（NemotronEndpoint と同じ中身）。答えの形は、質問ごとの
+    JSON スキーマ（questions.SCHEMAS。r3.py が名前と一緒に渡す）で縛る。考える深さ（effort）は受け取らない（考える機能を切るため）。
+    llama-server が usage を返さないときは、timings の数（prompt_n・predicted_n）で埋める（採点が token を数えられるように）。"""
+
+    def __init__(self, base_url, cfg, timeout=1800):
+        super().__init__(base_url=base_url, model=cfg["model"]["name"], timeout=timeout, clock=time.time, api_key=None,
+                         stream=False, engine="llamacpp")
+        self.cfg, self.calls = cfg, []
+
+    def body(self, prompt, max_tokens, schema=None, effort=None):
+        if schema is None:
+            raise ValueError("質問の方式の答えの形（JSON スキーマ）が無い")
+        if effort is not None:
+            raise ValueError("考える深さは送らない（考える機能を切っている）")
+        g = self.cfg["generation"]
+        self.calls.append({"schema": schema["name"]})
+        return {"model": self.model, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens,
+                "temperature": g["temperature"], "top_k": g["top_k"], "top_p": g["top_p"], "min_p": g["min_p"], "seed": g["seed"],
+                "repeat_penalty": g["repeat_penalty"], "cache_prompt": False,
+                "chat_template_kwargs": {"enable_thinking": bool(g["enable_thinking"])},
+                "response_format": {"type": "json_schema", "json_schema": {"name": schema["name"], "schema": schema["schema"]}}}
+
+    def complete(self, prompt, max_tokens, schema=None, effort=None):
+        out = super().complete(prompt, max_tokens, schema, effort)
+        tm = out.get("timings") or {}
+        if not out.get("usage") and tm:
+            out["usage"] = {"prompt_tokens": tm.get("prompt_n"), "completion_tokens": tm.get("predicted_n")}
+        return out

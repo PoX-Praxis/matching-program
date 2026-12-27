@@ -8,8 +8,12 @@
 - 記録（records）には数・時刻・番号だけを入れる。文（プロンプト・出力・部品の文）は outputs にだけ入れる
 - ラベル v0.4（指示書90 順3【B】・label_batch を渡したとき）：向きごとに、小分け（1 回 10 組まで）を順に送る。
   一つの小分けでも JSON が崩れる・上限で止まる・候補が欠ける／重なるときは、その向きを失敗として止め、その向きの答えは使わない
-  （選ぶ段も送らない）。区分けに合わないラベルは unclear に下げて数える。答えは C 番号に戻し、v0.3 と同じ形で確かめに渡す"""
+  （選ぶ段も送らない）。区分けに合わないラベルは unclear に下げて数える。答えは C 番号に戻し、v0.3 と同じ形で確かめに渡す
+- 質問の方式（指示書91・questions=True。explain-v10）：ラベルの段の代わりに、向きごとに求めの質問（部品ごと）と組の質問（1 組ずつ）を
+  順に送る。答えの形は JSON スキーマで縛る（推論先に schema を渡す）。ラベルは機械の判定表で決め、AI の答えのまま（link）と
+  確かめの後（final）の 2 つを残す。形の失敗が送った回数の 1 割を超えた向きは、選ぶ段も送らない。選ぶ段は v0.5"""
 import json
+import re
 import threading
 import time
 from collections import Counter
@@ -21,6 +25,7 @@ from . import checks as CK
 from . import fields as FL
 from . import guards as GD
 from . import prompts as PR
+from . import questions as QS
 
 MAX_TOKENS = 30000
 DEFAULTS = {"direction_parallel": False, "pair_concurrency": 1}
@@ -53,25 +58,30 @@ def tokens(rr):
     return int(rr.get("prompt_tokens") or tm.get("prompt_n") or 0), int(rr.get("completion_tokens") or tm.get("predicted_n") or 0)
 
 
-def _call(endpoint, stage, pid, prompt, max_tokens, origin, clock):
+def _call(endpoint, stage, pid, prompt, max_tokens, origin, clock, schema=None):
+    """schema（質問の方式だけ）：{"name", "schema"}。推論先に答えの形の縛りとして渡す。無ければ前のまま（引数も前のまま）。"""
     t = clock()
     try:
-        r = endpoint.complete(prompt, max_tokens)
+        r = endpoint.complete(prompt, max_tokens) if schema is None else endpoint.complete(prompt, max_tokens, schema=schema)
         return r, _req_record(stage, pid, r, origin)
     except Exception as e:                  # 失敗は記録して先へ（出力は空として扱う）
         return {"text": None, "reasoning": None}, {**_req_record(stage, pid, {"t_send": t, "t_end": clock()}, origin), "error": type(e).__name__}
 
 
 def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, origin=0.0, clock=time.time, cells=("A", "B", "C"),
-             label_sha=None, select_sha=None, bound_for_no_purpose=False, strip_label_words=False, guards=None, label_batch=None):
+             label_sha=None, select_sha=None, bound_for_no_purpose=False, strip_label_words=False, guards=None, label_batch=None,
+             questions=False):
     """1 組。spec: {"id", "a", "b", "people": {"A": {"name", "tag"}, "B": …}, "names": [表示名…]}。
     bound_for_no_purpose: 目的の欄が無い人の縛りの目的を足す（指示書81 追補1 §3-3。既定は切る）。
     strip_label_words: ① からラベルの語を機械で消してから確かめる（2026-11-26。既定は切る）。
     guards: 取り違えを止める確かめの規則の版（指示書89。None なら当てない）。C4 はラベルの段の後、C1〜C4 はカードに当てる。
     label_batch: ラベル v0.4 の小分け {"size", "seed"}（指示書90。None ならラベル v0.3 を向きごとに 1 回）。
+    questions: 質問の方式（指示書91。候補は A だけ。label_batch とは一緒に使わない）。
     返り値: (outputs, record)。outputs には文、record には数と時刻だけ（確かめの中身の語は outputs["guards"] にだけ）。"""
     if guards and guards != GD.GUARD_VERSION:
         raise ValueError("知らない確かめの版")
+    if questions and (label_batch or tuple(cells) != ("A",)):
+        raise ValueError("質問の方式は候補 A だけ・小分けなし")
     rec = {"pair": spec["id"], "t_start": round(clock() - origin, 3), "machine": {}, "requests": [], "counts": {}}
 
     def machine(name, fn):
@@ -85,7 +95,9 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
         F, META = FL.pair_fields(spec["a"], spec["b"])
         atoms = AT.build_atoms(F, META)
         bf = tuple(w for w in ("A", "B") if bound_for_no_purpose and not any(p["field"] for p in AT.purposes_of(F, META, w)))
-        if label_batch:
+        if questions:
+            cands, info, lp = PR.label_candidates(atoms, cells, bf)          # lp は向きごとの候補の番号の並び
+        elif label_batch:
             lp, cands, info = PR.label_batches(atoms, cells, bf, int(label_batch["size"]), int(label_batch["seed"]))
         else:
             lp, cands, info = PR.label_prompts(atoms, cells, bf)
@@ -96,7 +108,25 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     out = {"label": {}, "select": {}, "cards": {}}
     failed = set()
     # ラベルの段
-    if label_batch:
+    qres = {}
+    if questions:
+        out["questions"] = {}
+        for pid, _dname, x, _y in PR.LABEL_DIRS:
+            def send(cid, prompt, name, _pid=pid):
+                r, rr = _call(endpoint, "label", cid, prompt, max_tokens, origin, clock, schema={"name": name, "schema": QS.SCHEMAS[name]})
+                rr["question"] = {"dir": _pid, "kind": "need" if re.search(r"\.n\d+$", cid) else "pair", "schema": name}
+                rec["requests"].append(rr)
+                out["label"][cid] = {"text": r.get("text"), "reasoning": r.get("reasoning")}
+                return r, rr
+            res = QS.ask_direction(send, pid, x, lp[pid], cands, atoms, F, META)
+            qres[pid] = res
+            out["questions"][pid] = res["texts"]
+            if not res["counts"]["ok"]:
+                failed.add(pid)
+            out["label"][pid] = {"text": None if pid in failed else json.dumps(
+                {"labels": [{"pair": k, "link": v["link"], "final": v["final"]} for k, v in res["labels"].items()]}, ensure_ascii=False),
+                "reasoning": None, "questions": True}
+    elif label_batch:
         rec["counts"]["label_batches"] = {}
         for pid in LABEL_IDS:
             out["label"][pid], rec["counts"]["label_batches"][pid] = _label_batched(endpoint, lp[pid], cands, atoms, max_tokens, origin,
@@ -112,7 +142,7 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
             got = {pid: futs[pid].result() for pid in LABEL_IDS}
     else:
         got = {pid: _call(endpoint, "label", pid, lp[pid], max_tokens, origin, clock) for pid in LABEL_IDS}
-    if not label_batch:
+    if not label_batch and not questions:
         for pid in LABEL_IDS:
             r, rr = got[pid]
             out["label"][pid] = {"text": r.get("text"), "reasoning": r.get("reasoning")}
@@ -122,7 +152,10 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     gcount = GD.new_counts() if guards else None
 
     def check():
-        labels = CK.check_labels({pid: out["label"][pid]["text"] for pid in LABEL_IDS}, cands, A)
+        if questions:                                                      # 判定表で決めたラベル（形の失敗で止めた向きは使わない）
+            labels = {k: v for pid in LABEL_IDS if pid not in failed for k, v in qres[pid]["labels"].items()}
+        else:
+            labels = CK.check_labels({pid: out["label"][pid]["text"] for pid in LABEL_IDS}, cands, A)
         all_labels = labels
         if guards:                                                         # C4：否定の句だけの組を根拠に数えない
             labels, gcount["c4_labels"] = GD.filter_labels(labels, A, F)
@@ -132,6 +165,10 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
 
     all_labels, labels, sp, pairs, meta = machine("check", check)
     rec["counts"]["labels"] = _count(v["final"] for v in all_labels.values())
+    if questions:
+        rec["counts"]["questions"] = _questions_record(qres, labels, atoms, F, META)
+        rec["questions"] = {pid: {"needs": list(r["needs"].values()), "pairs": list(r["pairs"].values()), **r["counts"]}
+                            for pid, r in qres.items()}
     rec["counts"]["select_pairs"] = {pid: sum(1 for p in pairs.values() if p["prompt"] == pid) for pid in SELECT_IDS}
     # 選ぶ・まとめるの段（組の中では順に）
     for pid, _need, _offer, ldir in PR.SELECT_DIRS:
@@ -145,10 +182,11 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     def cards():
         fix = {}
         sel = {pid: CD.select(out["select"][pid]["text"], meta[pid], atoms, spec.get("names") or (), strip_labels=strip_label_words,
-                              counter=fix) for pid in SELECT_IDS}
+                              counter=fix, label_re=CD.LABEL_WORD_RE_Q if questions else None) for pid in SELECT_IDS}
         people = {w: {**spec["people"][w], "has_purposes": FL.has_purposes(spec["a" if w == "A" else "b"])} for w in ("A", "B")}
         cs = {w: CD.make_card(w, people, F, META, atoms, labels, sel, meta, pairs, label_sha or PR.LABEL_SHA256,
-                              select_sha or PR.SELECT_SHA256, fix, generation=spec.get("generation"), bound_for=bound_for)
+                              select_sha or PR.SELECT_SHA256, fix, generation=spec.get("generation"), bound_for=bound_for,
+                              same_field=questions)
               for w in ("A", "B")}
         if guards:                                                         # C1〜C4（カード）。C5 は表示の側
             gd = {}
@@ -168,6 +206,23 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     rec["counts"]["bound_for"] = list(bound_for)
     rec["t_end"] = round(clock() - origin, 3)
     return out, rec
+
+
+def _questions_record(qres, labels, atoms, F, META):
+    """質問の方式の全体の数（指示書91 §6）。補完の目的で渡さなかった same_field（「渡さない理由：目的が補完」）も数え、組の記録に書く。"""
+    n = 0
+    for pid, _d, x, _y in PR.LABEL_DIRS:
+        if pid not in qres:
+            continue
+        kind_of = {a: p["kind"] for p in PR.purposes(atoms, F, META, x) for a in p["side_ids"]}
+        for pr in qres[pid]["pairs"].values():
+            if pr["label"] == "same_field" and pr["cand"] in labels and kind_of.get(pr["need"]) != "共鳴":
+                pr["not_passed"] = "目的が補完"
+                n += 1
+    out = QS.summarize(qres, n)
+    out["by_direction"] = {pid: r["counts"] for pid, r in qres.items()}
+    out["rules"], out["schemas_sha256"], out["prompt_sha256"] = QS.RULES_VERSION, QS.SCHEMAS_SHA256, QS.SHA256
+    return out
 
 
 def read_batch(r, batch, cands):

@@ -136,7 +136,11 @@ def startup_check():
     try:
         cfg = runtime()
         from explain_pipeline import prompts as PR
-        PR.template(PR.label_file(cfg["prompts"]["label_sha256"]), cfg["prompts"]["label_sha256"])   # v0.3・v0.4（指示書90）
+        PR.template(PR.label_file(cfg["prompts"]["label_sha256"]), cfg["prompts"]["label_sha256"])   # v0.3・v0.4（指示書90）・質問（指示書91）
+        from explain_pipeline import runtime as RT
+        if RT.questions(cfg):
+            from explain_pipeline import questions as QS
+            QS.sections()
         PR.template(PR.select_file(cfg["prompts"]["select_sha256"]), cfg["prompts"]["select_sha256"])
     except Exception as e:  # noqa: BLE001
         raise SystemExit(f"[FATAL] {BACKEND_ENV}={b} ですが、説明の生成の設定が読めません（{type(e).__name__}: {e}）。")
@@ -229,13 +233,17 @@ def make_pair(a, b, ctx, ep, cfg):
     out, rec = RN.run_pair(spec, ep, direction_parallel=False, max_tokens=int(cfg["generation"]["max_tokens"]), origin=t0,
                            clock=time.time, cells=RT.cells(cfg), label_sha=cfg["prompts"]["label_sha256"],
                            select_sha=cfg["prompts"]["select_sha256"], bound_for_no_purpose=RT.bound_for_no_purpose(cfg),
-                           strip_label_words=RT.strip_label_words(cfg), guards=RT.guards(cfg), label_batch=RT.label_batch(cfg))
+                           strip_label_words=RT.strip_label_words(cfg), guards=RT.guards(cfg), label_batch=RT.label_batch(cfg),
+                           questions=bool(RT.questions(cfg)))
     errors = [q["error"] for q in rec["requests"] if q["error"]]
     if errors:
         return {"status": "pending", "reason": errors[0]}          # 推論先に届かない・切れた：予定に残す
     bad = [p for p, st in (rec["counts"].get("label_batches") or {}).items() if not st["ok"]]
     if bad:                                                       # ラベル v0.4 の小分けが崩れた向きがある（指示書90）：作らない
         return {"status": "failed", "reason": "label_batch"}
+    qbad = [p for p, ok in ((rec["counts"].get("questions") or {}).get("directions_ok") or {}).items() if not ok]
+    if qbad:                                                      # 質問の方式で形の失敗が 1 割を超えた向きがある（指示書91 §4-4）：作らない
+        return {"status": "failed", "reason": "questions"}
     for q in rec["requests"]:                                     # JSON の部分と考える部分のトークン（時間を測った後に数える）
         src = out["label" if q["stage"] == "label" else "select"][q["id"]]
         for key, part in (("content_tokens", "text"), ("reasoning_tokens_counted", "reasoning")):
@@ -628,6 +636,8 @@ def replay(a, b, ctx, expected, outputs, source_sha256=None, store_it=False, db_
     cfg = cfg or runtime()
     if RT.label_batch(cfg):                                       # 保存した出力を流す口は、ラベル v0.3 の版だけ（指示書90）
         return {"same": False, "diffs": [{"kind": "版", "why": "小分けの版は比べて入れられない"}], "stored": False}
+    if RT.questions(cfg):                                         # 質問の方式（指示書91）も、比べて入れられない
+        return {"same": False, "diffs": [{"kind": "版", "why": "質問の方式の版は比べて入れられない"}], "stored": False}
     label_out = {k: outputs["label"][k] for k in ("N_by_O", "O_by_N")}
     got, _ = drawn(a, b, ctx, cfg, label_out)
     if got is None:

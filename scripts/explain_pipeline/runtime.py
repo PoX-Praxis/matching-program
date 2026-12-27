@@ -22,7 +22,8 @@ DEFAULT_VERSION = "explain-v07"                                          # 本�
 VERSIONS = {"explain-v06": os.path.join(_ROOT, "config", "explain_v06.toml"), "p81": PATH,
             "explain-v07": os.path.join(_ROOT, "config", "explain_v07.toml"),           # 指示書83（選ぶ段 v0.3）・指示書84 で既定
             "explain-v08": os.path.join(_ROOT, "config", "explain_v08.toml"),           # 指示書86（選ぶ段 v0.4。既定ではない）
-            "explain-v09": os.path.join(_ROOT, "config", "explain_v09.toml")}           # 指示書90（ラベル v0.4・小分け。既定ではない）
+            "explain-v09": os.path.join(_ROOT, "config", "explain_v09.toml"),           # 指示書90（ラベル v0.4・小分け。既定ではない）
+            "explain-v10": os.path.join(_ROOT, "config", "explain_v10.toml")}           # 指示書91（質問の方式・選ぶ段 v0.5。既定ではない）
 PLACEMENT_ENV = {"n_gpu_layers": "POX_EXPLAIN_N_GPU_LAYERS", "n_cpu_moe": "POX_EXPLAIN_N_CPU_MOE"}
 CELLS_ENV = "EXPLAIN_CELLS"
 BOUND_ENV = "EXPLAIN_BOUND_FOR_NO_PURPOSE"      # 目的の欄が無い人の縛りの目的（指示書81 追補1 §3-3。既定は切る）
@@ -81,6 +82,7 @@ def load(path=None, env=None, version=None):
     if int(cfg["generation"]["parallel"]) != 1:
         raise ValueError("同時の数は 1（報告80）")
     label_batch(cfg)                                                    # ラベルのプロンプトと小分けの設定が合うか（合わなければ ValueError）
+    questions(cfg)                                                      # 質問の方式の設定が合うか（指示書91。合わなければ ValueError）
     cfg["_path_sha256"] = file_sha256(path)
     return cfg
 
@@ -95,6 +97,25 @@ def label_batch(cfg):
     if bool(n) != batched:
         raise ValueError("ラベルの段のプロンプトと小分けの設定が合わない（v0.4 は小分けあり・v0.3 は小分けなし）")
     return {"size": n, "seed": int(p.get("label_seed") or 0)} if n else None
+
+
+def questions(cfg):
+    """質問の方式（指示書91・`[pipeline] questions` に規則の版）。無ければ None（ラベルの段のまま）。
+    質問のプロンプトは規則の版があるときだけ、規則の版は質問のプロンプトのときだけ。候補は A だけ・選ぶ段は v0.5。合わなければ ValueError。"""
+    from . import prompts as PR
+    v = str(cfg["pipeline"].get("questions") or "").strip() or None
+    q = PR.is_questions(cfg["prompts"]["label_sha256"])
+    if bool(v) != q:
+        raise ValueError("ラベルの段のプロンプトと質問の方式の設定が合わない")
+    if v:
+        from . import questions as QS
+        if v != QS.RULES_VERSION:
+            raise ValueError("知らない質問の方式の規則の版")
+        if cfg["pipeline"]["cells"] != "A":
+            raise ValueError("質問の方式は候補 A だけ")
+        if not PR.is_select_v05(cfg["prompts"]["select_sha256"]):
+            raise ValueError("質問の方式の選ぶ段は v0.5")
+    return v
 
 
 def cells(cfg):
@@ -118,6 +139,9 @@ def _strip_part(cfg):
     lb = label_batch(cfg)                                              # ラベル v0.4 の小分け（指示書90）。無い版の鍵は前と同じ
     if lb:
         out["label_batch"] = [lb["size"], lb["seed"]]
+    if questions(cfg):                                                 # 質問の方式（指示書91）：規則の版と答えの形のスキーマ
+        from . import questions as QS
+        out["questions"] = [QS.RULES_VERSION, QS.SCHEMAS_SHA256]
     return out
 
 
@@ -185,6 +209,12 @@ def version_key(cfg, schema_version=None, relation_rule_version=None):
                             "card": [schema_version, relation_rule_version], **_strip_part(cfg)})
 
 
+def _questions_record(cfg):
+    from . import questions as QS
+    return {"rules": QS.RULES_VERSION, "prompt_sha256": QS.SHA256, "schemas_sha256": QS.SCHEMAS_SHA256,
+            "schemas": {k: QS.schema_sha256(k) for k in QS.SCHEMAS}}
+
+
 def version_record(cfg, backend, gpu=None, code_commit=None, extra=None):
     """カードごとに残す版の記録（根幹 §4-4・指示書81 §2-3）。数と名前と時刻だけ（文は入れない）。"""
     m, e = cfg["model"], cfg["engine"]
@@ -202,6 +232,7 @@ def version_record(cfg, backend, gpu=None, code_commit=None, extra=None):
            "cells": cfg["pipeline"]["cells"], "bound_for_no_purpose": bound_for_no_purpose(cfg),
            "strip_label_words": strip_label_words(cfg), **({"guards": guards(cfg)} if guards(cfg) else {}),
            **({"label_batch": label_batch(cfg)} if label_batch(cfg) else {}),
+           **({"questions": _questions_record(cfg)} if questions(cfg) else {}),
            "backend": backend, "config_sha256": cfg.get("_path_sha256"),
            "code_commit": code_commit, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     rec.update(extra or {})

@@ -1,7 +1,9 @@
 """プロンプトを組み立てる（ラベル v0.3・選ぶ・まとめる v0.2。v0.1 も残す）。本文は docs/prompts/ のまま（直さない）。
 部品の行は「番号〔欄・役目〕文」、候補の行は「番号（cell）：左 × 右」（KAORU×PA の 5 回目・6 回目と同じ）。
 ラベル v0.4（指示書90 順3【B】・explain-v09）：候補を小分けにして読ませる（label_batches）。区分けの文字を見せない・ラベルの一覧は
-一つ・候補の番号は小分けの中だけの Q01…（決まった種で混ぜた順）。ラベルの定義の文は v0.3 と同じ（並べ方と見せ方だけ変えた）。"""
+一つ・候補の番号は小分けの中だけの Q01…（決まった種で混ぜた順）。ラベルの定義の文は v0.3 と同じ（並べ方と見せ方だけ変えた）。
+質問の方式（指示書91・explain-v10）：ラベルの段の代わりに questions.py が聞く（プロンプトは explanation_questions_v0.1.txt）。
+選ぶ段 v0.5：v0.4 にラベルの説明 same_field を足し、組の行と説明から fails_if を外した。same_field は共鳴の目的のときだけ渡す。"""
 import hashlib
 import os
 import random
@@ -20,11 +22,16 @@ SELECT_FILE_V03 = os.path.join(_ROOT, "docs", "prompts", "explanation_select_v0.
 SELECT_SHA256_V03 = "ea02fa7db399cebb032b890549d11d91d6ccb5ddce7f03539e655a3bc07abc15"  # prompt_select_v0.3（v0.1 ＋ 目的ごとに 1 文・中身の言葉・お手本）
 SELECT_FILE_V04 = os.path.join(_ROOT, "docs", "prompts", "explanation_select_v0.4.txt")   # 指示書86（explain-v08）
 SELECT_SHA256_V04 = "f4b3c466cfd49be17aba438759cd97f65ca54339de09d7cbad40b9f960caa784"  # prompt_select_v0.4（v0.3 ＋ ① の強さの決まり 6〜12・例）
+SELECT_FILE_V05 = os.path.join(_ROOT, "docs", "prompts", "explanation_select_v0.5.txt")   # 指示書91（explain-v10）
+SELECT_SHA256_V05 = "4f0e88483d83705736e0ae223b118a276cab31b078b38a0401b1ff2324552e78"  # prompt_select_v0.5（v0.4 ＋ same_field・fails_if を外す）
 SELECT_FILES = {SELECT_SHA256: SELECT_FILE, SELECT_SHA256_V01: SELECT_FILE_V01,      # 版の設定の sha256 → ファイル（explain-v06 は v0.1）
-                SELECT_SHA256_V03: SELECT_FILE_V03, SELECT_SHA256_V04: SELECT_FILE_V04}
+                SELECT_SHA256_V03: SELECT_FILE_V03, SELECT_SHA256_V04: SELECT_FILE_V04, SELECT_SHA256_V05: SELECT_FILE_V05}
 LABEL_FILE_V04 = os.path.join(_ROOT, "docs", "prompts", "explanation_label_v0.4.txt")     # 指示書90 順3【B】（explain-v09）
 LABEL_SHA256_V04 = "a26a2aa02898c91112c21df14318b0a8cdcfb8dee78be95f37f171c7c9b5aff7"  # prompt_label_v0.4（v0.3 の定義のまま・小分け・区分けを見せない）
-LABEL_FILES = {LABEL_SHA256: LABEL_FILE, LABEL_SHA256_V04: LABEL_FILE_V04}             # 版の設定の sha256 → ファイル
+QUESTIONS_FILE = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v0.1.txt")  # 指示書91（explain-v10。questions.py が読む）
+QUESTIONS_SHA256 = "acb05d68bcf5d4056123d4658198219d02bc281fa4a69e35af73fb2403a1b153"  # 質問の方式（指示書91 の文のまま）
+LABEL_FILES = {LABEL_SHA256: LABEL_FILE, LABEL_SHA256_V04: LABEL_FILE_V04,             # 版の設定の sha256 → ファイル
+               QUESTIONS_SHA256: QUESTIONS_FILE}
 LABEL_BATCHED = (LABEL_SHA256_V04,)                                                      # 小分けで読ませるラベルのプロンプト
 # ラベル v0.3 の区分けごとの一覧（v0.4 ではモデルに見せず、機械が答えを確かめるのに使う。合わなければ unclear に下げる）
 CELL_LINKS = {"A": ("same_kind", "relational", "partial", "same_interest", "topic_only", "irrelevant", "unclear"),
@@ -45,6 +52,16 @@ def is_batched(sha):
     return sha in LABEL_BATCHED
 
 
+def is_questions(sha):
+    """ラベルの段が質問の方式か（指示書91・explain-v10）。"""
+    return sha == QUESTIONS_SHA256
+
+
+def is_select_v05(sha):
+    """選ぶ段 v0.5（組の行に fails_if を書かない・same_field を共鳴の目的に渡す）。"""
+    return sha == SELECT_SHA256_V05
+
+
 def select_file(sha):
     """選ぶ段のプロンプトのファイル（設定の sha256 から）。知らない sha256 なら ValueError。"""
     if sha not in SELECT_FILES:
@@ -54,6 +71,7 @@ def select_file(sha):
 
 BOUND_USE = ("resolves",)       # 目的の欄が無い人の縛り（足りないもの）× 相手の力：説明に使うラベル（指示書81 追補1 §3-3）
 USE = ("same_kind", "relational", "partial", "same_interest")     # 選ぶ段に渡すラベル（確かめの後）
+USE_RESONANCE_FIELD = USE + ("same_field",)                          # 選ぶ段 v0.5：共鳴の目的には same_field も渡す（指示書91 §5）
 # ラベルの段の向き：(番号, 向きの文, 求める側, 相手)。一人目（A）が N、二人目（B）が O
 LABEL_DIRS = (("N_by_O", "N_need_met_by_O（左が {N} の部品、右が {O} の部品）", "A", "B"),
               ("O_by_N", "O_need_met_by_N（左が {O} の部品、右が {N} の部品）", "B", "A"))
@@ -173,13 +191,15 @@ def swap_no(t):
     return str(t or "").replace("{N}", "\0").replace("{O}", "{N}").replace("\0", "{O}")
 
 
-def purposes(atoms, F, META, who, bound_for=()):
+def purposes(atoms, F, META, who, bound_for=(), same_field=False):
     """選ぶ段とカードが使う、who の目的の並び。目的の欄が無い人で bound_for に入っていれば、縛られているもの（足りないもの）を
-    「求めるもの」として 1 つ足す（purpose_id N.bound）。各要素に side_ids と use（説明に使うラベル）を付ける。"""
+    「求めるもの」として 1 つ足す（purpose_id N.bound）。各要素に side_ids と use（説明に使うラベル）を付ける。
+    same_field（選ぶ段 v0.5）：共鳴の目的の use に same_field を足す（補完の目的には渡さない。指示書91 §5）。"""
     out = []
     for p in AT.purposes_of(F, META, who):
+        use = USE_RESONANCE_FIELD if same_field and p["kind"] == "共鳴" else USE
         out.append({**p, "pid": f"N.purpose.p{p['n']}" if p["field"] else "N.need", "side_ids": AT.side_ids_of(atoms, who, p),
-                    "cell": "A", "use": USE})
+                    "cell": "A", "use": use})
     if who in bound_for and not any(p["field"] for p in out):
         ids = [a["id"] for a in atoms if a["who"] == who and a["kind"] == "縛り" and a.get("bound") == "lack"]
         if ids:
@@ -193,6 +213,7 @@ def select_prompts(atoms, labels, F, META, bound_for=(), file=None, sha=None):
     返り値: (prompts {番号: 文}, pairs {組の番号: 組}, meta {番号: {num, purposes}})。
     file・sha を渡せば、その版のプロンプト（6 回目と比べるときの v0.1）。"""
     tpl = template(file or SELECT_FILE, sha or SELECT_SHA256)
+    v05 = is_select_v05(sha)                                     # 組の行に fails_if を書かない・共鳴の目的に same_field を渡す
     A = {a["id"]: a for a in atoms}
     prompts, pairs, meta, pc = {}, {}, {}, 0
     for pid, nw, ow, src_dir in SELECT_DIRS:
@@ -200,7 +221,7 @@ def select_prompts(atoms, labels, F, META, bound_for=(), file=None, sha=None):
         num = numbering(atoms, role)
         lines = {r: atom_lines(atoms, num, role, r) for r in ("N", "O")}
         blocks, pinfo = [], []
-        for p in purposes(atoms, F, META, nw, bound_for):
+        for p in purposes(atoms, F, META, nw, bound_for, same_field=v05):
             side_ids = p["side_ids"]
             must_atoms = [a for a in side_ids if META.get(A[a]["field"].split("#")[0], {}).get("必須")]
             pref = p["pid"]
@@ -217,7 +238,8 @@ def select_prompts(atoms, labels, F, META, bound_for=(), file=None, sha=None):
                 pairs[pno] = {"pair": pno, "prompt": pid, "purpose": pref, "cand": v["cand"]["pair"], "left": v["cand"]["left"],
                               "right": v["cand"]["right"], "label": v["final"], "basis": basis}
                 mine_ids.append(pno)
-                rows.append(f"  - {pno}：求める側 {num[v['cand']['left']]} × 相手 {num[v['cand']['right']]}・{v['final']}・{basis}・fails_if：{fi}")
+                rows.append(f"  - {pno}：求める側 {num[v['cand']['left']]} × 相手 {num[v['cand']['right']]}・{v['final']}・{basis}" +
+                            ("" if v05 else f"・fails_if：{fi}"))
             head = (f"## 目的 {pref}（{p['kind']}）「{p['title']}」" if p["field"] else
                     f"## 目的 {pref}（{p['kind']}。目的の欄が無い人なので、縛られているもの〔bound の足りないもの〕を、求めるものとして扱う）"
                     if p.get("bound") else

@@ -1,0 +1,446 @@
+"""質問の方式（指示書91・段階 3・explain-v10）。ラベルの段の代わりに、AI に「はい・いいえ・わからない」で答える質問をし、
+ラベルは機械の判定表で決める。本文は docs/prompts/explanation_questions_v0.1.txt（指示書91 の文のまま。sha256 を固定）。
+
+- 求めの質問（§2）：求めの部品ごとに 1 回。N1・N2 で種類（行い・物など・両方）を決め、N3 で条件があるかを聞く。
+  補完の目的の文は行い、共鳴の目的の文と「〜に関心（興味）がある人」は関心と機械が決め、N3 だけを聞く。
+  否定の句だけの部品は、今の C4（guards.negation_only）と同じに外す
+- 組の質問（§3）：候補 A（求めの部品 × 相手の力・関心）を 1 回に 1 組。種類の質問（行い A1〜A3・物など B1・B2・関心 I1〜I3・
+  両方 A1〜B2）と、N3 が「はい」「わからない」のときだけ条件 C。答えの形は種類・C の有り無しごとの JSON スキーマで縛る
+- 先に外す（§4-1）：相手の部品が「関心がある」で終わり、求めが関心でない組は、聞かずに関係なし（irrelevant）
+- 写した語句の確かめ（§4-2）：落ちた質問の「はい」だけを「わからない」に下げる。need_quote が落ちたら、その組の「はい」をすべて下げる（C は除く）
+- 判定表（§4-3）：はじめに「はい」になった質問のラベル。ラベルは 2 つ残す：AI の答えのまま（確かめの前）と確かめの後
+- 形の失敗（§4-4）：その組だけ「わからない（形の失敗）」。向きの中で形の失敗が送った回数の 1 割を超えたら、その向きを止める
+- 組の質問は、AI の答えのままの種類で選ぶ（確かめで種類が狭まっても、狭まった種類の質問は聞いた中にある）
+
+記録（数・番号・答えの語だけ）と、文（プロンプト・写した語句）は分けて返す。文は outputs にだけ入れる。"""
+import hashlib
+import json
+import os
+import re
+import unicodedata
+
+from . import atoms as AT
+from . import checks as CK
+from . import guards as GD
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+FILE = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v0.1.txt")
+SHA256 = "acb05d68bcf5d4056123d4658198219d02bc281fa4a69e35af73fb2403a1b153"   # 指示書91 の質問の文（直さない）
+RULES_VERSION = "q91-v1"          # 語句の確かめ・判定表・形の確かめ・先に外す規則の版（版の鍵に入る）
+
+YES, NO, UNK = "はい", "いいえ", "わからない"
+ANSWERS = (YES, NO, UNK)
+KIND_Q = {"行い": ("A1", "A2", "A3"), "物など": ("B1", "B2"), "関心": ("I1", "I2", "I3"), "両方": ("A1", "A2", "A3", "B1", "B2")}
+KINDS = ("行い", "物など", "両方", "関心")
+KIND_UNKNOWN = "種類がわからない"
+KIND_ASCII = {"行い": "act", "物など": "thing", "関心": "interest", "両方": "both"}
+NEED_Q = ("N1", "N2", "N3")
+QUOTE_FAILS = ("空", "原文に無い", "見る部分と重ならない", "短すぎる")
+FORM_FAILS = ("error", "length", "json", "missing", "value")    # 推論先の誤り・上限・JSON が読めない・欄の欠け・答えの値が違う
+REASONS = ("AI の答え", "条件", "語句の確かめ", "形の失敗", "求めの種類", "今の機械の確かめ")
+PASS_LINKS = ("same_kind", "partial", "relational", "same_interest", "same_field")   # 選ぶ段に渡すラベル（§5。same_field は共鳴だけ）
+LINKS = ("same_kind", "partial", "relational", "same_interest", "same_field", "irrelevant", "unclear")
+FORM_FAIL_SHARE = 0.1             # 向きの中で、形の失敗が送った回数のこの割合を超えたら、その向きを止める（§4-4）
+MIN_QUOTE = 2                     # そろえた後の語句の最短の字数（§4-2）
+# 先に外す（§4-1）：相手の部品が「関心がある」で終わる（「関心があります」も同じに見る。「興味がある」は指示書に無いので外さない）
+OFFER_INTEREST_END = re.compile(r"関心が(?:ある|あります)[。．.！!]?$")
+# 種類を機械で決める（§2）：「〜に関心（興味）がある人」
+NEED_INTEREST = re.compile(r"(?:関心|興味)が(?:ある|あります)(?:人|方)")
+_WS = re.compile(r"\s+")
+_EDGE = "「」『』“”\"'、。，．,."          # 前後から除く：かぎかっこと句読点（§4-2 の 1）
+_PH = re.compile(r"@@([A-Z_]+)@@")
+_SENT = re.compile(r"[^。]+。?")             # 部品の一文（atoms.build_atoms と同じ切り方）
+
+_SECTIONS = None
+
+
+def sections():
+    """質問のファイルの節（=== 名前 === ごと）。sha256 が違えば ValueError。"""
+    global _SECTIONS
+    if _SECTIONS is None:
+        t = open(FILE, encoding="utf-8").read()
+        if hashlib.sha256(t.encode("utf-8")).hexdigest() != SHA256:
+            raise ValueError("質問のプロンプトの sha256 が違う")
+        _SECTIONS = {k: v.rstrip("\n") for k, v in re.findall(r"^=== (.+?) ===\n(.*?)(?=^=== |\Z)", t, re.S | re.M)}
+    return _SECTIONS
+
+
+def _fill(tpl, values):
+    """@@名前@@ を 1 回だけ置き換える（人の文に @@…@@ があっても、置き換えの後で読み直さない）。"""
+    miss = set(_PH.findall(tpl)) - set(values)
+    if miss:
+        raise ValueError("埋めていない置き場所")
+    return _PH.sub(lambda m: values[m.group(1)], tpl)
+
+
+def fmt(fields):
+    return "{" + ", ".join(f'"{f}": "…"' for f in fields) + "}"
+
+
+def need_fields(n3_only):
+    return [x for q in (("N3",) if n3_only else NEED_Q) for x in (f"{q}_quote", q)]
+
+
+def pair_fields(kind, with_c):
+    return ["need_quote"] + [x for q in KIND_Q[kind] for x in (f"{q}_quote", q)] + (["C"] if with_c else [])
+
+
+def _schema(fields):
+    props = {f: ({"type": "string"} if f.endswith("_quote") else {"type": "string", "enum": list(ANSWERS)}) for f in fields}
+    return {"type": "object", "properties": props, "required": list(fields), "additionalProperties": False}
+
+
+def schema_name(stage, kind=None, n3_only=False, with_c=False):
+    if stage == "need":
+        return "q_need_n3" if n3_only else "q_need"
+    return f"q_pair_{KIND_ASCII[kind]}" + ("_c" if with_c else "")
+
+
+def _all_schemas():
+    out = {schema_name("need"): _schema(need_fields(False)), schema_name("need", n3_only=True): _schema(need_fields(True))}
+    for k in KINDS:
+        for c in (False, True):
+            out[schema_name("pair", k, with_c=c)] = _schema(pair_fields(k, c))
+    return out
+
+
+SCHEMAS = _all_schemas()          # 種類ごと・C の有り無しで別のスキーマ（§3-4）。欄の並びは、質問ごとに語句が先・答えが後
+SCHEMAS_SHA256 = hashlib.sha256(json.dumps(SCHEMAS, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def schema_sha256(name):
+    return hashlib.sha256(json.dumps(SCHEMAS[name], ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def need_prompt(sentence, part, n3_only):
+    s = sections()
+    qs = ("N3",) if n3_only else NEED_Q
+    return _fill(s["NEED"], {"SENTENCE": sentence, "PART": part, "QUESTIONS": "\n".join(s[q] for q in qs),
+                             "FORMAT": fmt(need_fields(n3_only))})
+
+
+def pair_prompt(need_sentence, need_part, offer_sentence, offer_part, kind, with_c):
+    s = sections()
+    qs = KIND_Q[kind] + (("C",) if with_c else ())
+    return _fill(s["PAIR"], {"NEED_SENTENCE": need_sentence, "NEED_PART": need_part, "OFFER_SENTENCE": offer_sentence,
+                             "OFFER_PART": offer_part, "QUESTIONS": "\n".join(s[q] for q in qs), "EXAMPLES": s["EX " + kind],
+                             "FORMAT": fmt(pair_fields(kind, with_c))})
+
+
+# ── 部品の一文 ────────────────────────────────────────────────────────────────────
+def unit(atom, F):
+    """部品の元の一文と、その中の見る部分の位置。返り値: {"sentence", "part", "start", "end"}（start・end は一文の中の位置）。"""
+    text = F[atom["field"]]
+    for m in _SENT.finditer(text):
+        if m.start() <= atom["start"] < m.end():
+            return {"sentence": m.group(), "part": atom["text"], "start": atom["start"] - m.start(), "end": atom["end"] - m.start()}
+    raise ValueError("部品の一文が見つからない")
+
+
+# ── 写した語句の確かめ（§4-2） ────────────────────────────────────────────────────
+def norm(s):
+    """NFC にして、空白と改行を除く。"""
+    return _WS.sub("", unicodedata.normalize("NFC", str(s or "")))
+
+
+def norm_quote(q):
+    """norm の後、前後のかぎかっこと句読点を除く。"""
+    t = norm(q)
+    while t and t[0] in _EDGE:
+        t = t[1:]
+    while t and t[-1] in _EDGE:
+        t = t[:-1]
+    return t
+
+
+def check_quote(q, u, overlap=True):
+    """写した語句 q を、部品の一文 u（unit の返り値）で確かめる。返り値: 落ちた理由（QUOTE_FAILS のどれか）か None。
+    overlap：見る部分と少しでも重なること（相手の語句・N1・N2）。need_quote は一文に含まれるだけでよい（overlap=False）。"""
+    if not isinstance(q, str):
+        return "空"
+    t = norm_quote(q)
+    if not t:
+        return "空"
+    if len(t) < MIN_QUOTE:
+        return "短すぎる"
+    pre, part, post = norm(u["sentence"][:u["start"]]), norm(u["sentence"][u["start"]:u["end"]]), norm(u["sentence"][u["end"]:])
+    s = pre + part + post
+    if t not in s:
+        return "原文に無い"
+    if not overlap:
+        return None
+    a, b = len(pre), len(pre) + len(part)
+    i = s.find(t)
+    while i >= 0:
+        if i < b and i + len(t) > a:
+            return None
+        i = s.find(t, i + 1)
+    return "見る部分と重ならない"
+
+
+# ── 答えを読む（§4-4） ────────────────────────────────────────────────────────────
+def read(r, fields):
+    """1 回の答え → (形の失敗の理由 か None, 答え {欄: 値})。答えの欄は「はい・いいえ・わからない」だけ、語句の欄は文字列だけ。"""
+    if r.get("text") is None:
+        return "error", {}
+    if r.get("finish_reason") == "length":
+        return "length", {}
+    s = str(r.get("text") or "")
+    i, j = s.find("{"), s.rfind("}")
+    try:
+        d = json.loads(s[i:j + 1]) if i >= 0 and j > i else None
+    except ValueError:
+        d = None
+    if not isinstance(d, dict):
+        return "json", {}
+    if any(f not in d for f in fields):
+        return "missing", {}
+    for f in fields:
+        if f.endswith("_quote") and not isinstance(d[f], str):
+            return "value", {}
+        if not f.endswith("_quote") and d[f] not in ANSWERS:
+            return "value", {}
+    return None, {f: d[f] for f in fields}
+
+
+# ── 種類と判定表（§2・§4-3） ──────────────────────────────────────────────────────
+def kind_from(n1, n2):
+    """N1・N2 → 種類（§2 の表）。"""
+    if n1 == YES and n2 == YES:
+        return "両方"
+    if n1 == YES:
+        return "行い"
+    if n2 == YES:
+        return "物など"
+    return KIND_UNKNOWN
+
+
+def machine_kind(atom, META):
+    """種類を機械で決める部品（§2）：補完の目的の文 → 行い／共鳴の目的の文・「〜に関心（興味）がある人」→ 関心。ほかは None。"""
+    f = atom["field"].split(".", 1)[1]
+    if f.startswith("purpose."):
+        k = (META.get(atom["field"]) or {}).get("目的の種類")
+        return {"補完": "行い", "共鳴": "関心"}.get(k)
+    if NEED_INTEREST.search(atom["text"]):
+        return "関心"
+    return None
+
+
+def decide(kind, ans):
+    """判定表（§4-3 の 1〜4）。ans: {質問: はい・いいえ・わからない}（C を含む。C を聞かないときは機械が「はい」）。
+    返り値: (ラベル, わからないの理由 か None, 細かいこと)。"""
+    qs = KIND_Q[kind]
+    label, detail = None, None
+    if kind == "両方":
+        if ans["A1"] == YES and ans["B1"] == YES:
+            label, detail = "same_kind", "A1・B1"
+        elif any(ans[q] == YES for q in ("A1", "A2", "B1", "B2")):
+            yes = [q for q in ("A1", "A2", "B1", "B2") if ans[q] == YES]
+            label, detail = "partial", ("片方だけ" if (ans["A1"] == YES or ans["B1"] == YES) else "一部の作業") + "（" + "・".join(yes) + "）"
+        elif ans["A3"] == YES:
+            label, detail = "relational", "A3"
+    else:
+        first = {"行い": ("same_kind", "partial", "relational"), "物など": ("same_kind", "partial"),
+                 "関心": ("same_interest", "same_field", "unclear")}[kind]
+        for q, lab in zip(qs, first):
+            if ans[q] == YES:
+                label, detail = lab, q
+                break
+    if label is None:
+        if any(ans[q] == UNK for q in qs):
+            return "unclear", "AI の答え", None
+        return "irrelevant", None, None
+    if label == "unclear":                                   # 関心の I3（「好き」「趣味」などとだけ書いている）
+        return "unclear", "AI の答え", detail
+    if ans.get("C", YES) != YES:
+        return "unclear", "条件", label
+    return label, None, detail
+
+
+# ── 1 つの向き ────────────────────────────────────────────────────────────────────
+def need_atoms(atoms, x, F):
+    """x の求めの部品（側）。否定の句だけの部品（C4 と同じ形）は外す。返り値: (聞く部品, 外した部品)。"""
+    keep, drop = [], []
+    for a in atoms:
+        if a["who"] == x and a["kind"] == "側":
+            (drop if GD.negation_only(a["text"], F.get(a["field"], "")) else keep).append(a)
+    return keep, drop
+
+
+def ask_direction(send, pid, x, order, cands, atoms, F, META):
+    """1 つの向き（x の求め × 相手）。send(呼び出しの番号, プロンプト, スキーマの名前) → (答え, 記録の 1 行)。
+    order: この向きの候補の番号の並び（C001…）。返り値: {"labels", "needs", "pairs", "counts", "texts"}。
+    labels は checks.check_labels と同じ形（cand・link＝AI の答えのまま・final＝確かめの後・why・lab）。texts は写した語句（文）。"""
+    A = {a["id"]: a for a in atoms}
+    keep, drop = need_atoms(atoms, x, F)
+    dropped = {a["id"] for a in drop}
+    needs, pairs, texts, labels = {}, {}, {"needs": {}, "pairs": {}}, {}
+    sent, fails = 0, {k: 0 for k in FORM_FAILS}
+    for n, a in enumerate(keep, 1):
+        u = unit(a, F)
+        mk = machine_kind(a, META)
+        cid = f"{pid}.n{n:02d}"
+        fields = need_fields(bool(mk))
+        name = schema_name("need", n3_only=bool(mk))
+        r, rr = send(cid, need_prompt(u["sentence"], u["part"], bool(mk)), name)
+        sent += 1
+        why, ans = read(r, fields)
+        nd = {"call": cid, "atom": a["id"], "machine_kind": mk, "schema": name, "fail": why, "answers": {}, "demoted": {},
+              "n3_quote_fail": None, "kind_raw": None, "kind": None, **_tokens(rr)}
+        if why:
+            fails[why] += 1
+        else:
+            nd["answers"] = {q: ans[q] for q in NEED_Q if q in ans}
+            if not mk:
+                for q in ("N1", "N2"):                         # N1・N2 は相手の語句と同じに確かめる（見る部分と重なる）
+                    if ans[q] == YES:
+                        f = check_quote(ans[f"{q}_quote"], u)
+                        if f:
+                            nd["demoted"][q] = f
+            nd["n3_quote_fail"] = check_quote(ans["N3_quote"], u)   # N3 は確かめずに記録だけ
+            chk = {q: (UNK if q in nd["demoted"] else v) for q, v in nd["answers"].items()}
+            nd["kind_raw"] = mk or kind_from(ans["N1"], ans["N2"])
+            nd["kind"] = mk or kind_from(chk["N1"], chk["N2"])
+            texts["needs"][cid] = {q: ans[f"{q}_quote"] for q in NEED_Q if f"{q}_quote" in ans}
+        needs[a["id"]] = nd
+    for cid in order:
+        c = cands[cid]
+        L, R = A[c["left"]], A[c["right"]]
+        pr = {"cand": cid, "need": L["id"], "offer": R["id"], "asked": False, "call": None, "kind_raw": None, "kind": None,
+              "with_c": None, "fail": None, "answers": {}, "demoted": {}, "need_quote_fail": None,
+              "label_model": None, "label": None, "reason_model": None, "reason": None, "detail_model": None, "detail": None,
+              "machine": [], "prompt_tokens": 0, "completion_tokens": 0, "seconds": None}
+        if L["id"] in dropped:                                 # 否定の句だけの求め（C4 と同じ）：候補に数えない
+            pr.update(label_model="excluded", label="excluded", reason="否定の句だけ")
+            pairs[cid] = pr
+            continue
+        nd = needs[L["id"]]
+        pr["kind_raw"], pr["kind"] = nd["kind_raw"], nd["kind"]
+
+        def both(label, reason, detail=None, label_c=None, reason_c=None):
+            pr.update(label_model=label, reason_model=reason, detail_model=detail,
+                      label=label_c or label, reason=reason_c if label_c else reason, detail=detail)
+
+        if nd["fail"]:
+            both("unclear", "形の失敗")
+        elif nd["kind_raw"] == KIND_UNKNOWN:
+            both("unclear", "求めの種類")
+        elif nd["kind_raw"] != "関心" and OFFER_INTEREST_END.search(R["text"]):   # 先に外す（§4-1）：聞かない
+            if nd["kind"] == KIND_UNKNOWN:
+                both("irrelevant", None, "先に外す（関心がある）", "unclear", "語句の確かめ")
+            else:
+                both("irrelevant", None, "先に外す（関心がある）")
+        else:
+            kind = nd["kind_raw"]
+            with_c = nd["answers"].get("N3") in (YES, UNK)
+            nu, ou = unit(L, F), unit(R, F)
+            fields = pair_fields(kind, with_c)
+            name = schema_name("pair", kind, with_c=with_c)
+            r, rr = send(f"{pid}.{cid}", pair_prompt(nu["sentence"], nu["part"], ou["sentence"], ou["part"], kind, with_c), name)
+            sent += 1
+            why, ans = read(r, fields)
+            pr.update(asked=True, call=f"{pid}.{cid}", with_c=with_c, fail=why, schema=name, **_tokens(rr))
+            if why:
+                fails[why] += 1
+                both("unclear", "形の失敗")
+            else:
+                raw = {q: ans[q] for q in KIND_Q[kind]}
+                raw["C"] = ans["C"] if with_c else YES               # C を聞かないときは機械が「はい」（§3-2）
+                pr["answers"] = {**raw, **({} if with_c else {"C": "機械"})}
+                texts["pairs"][f"{pid}.{cid}"] = {k: ans[k] for k in fields if k.endswith("_quote")}
+                lm, rm, dm = decide(kind, raw)
+                pr.update(label_model=lm, reason_model=rm, detail_model=dm)
+                # 確かめの後：語句の確かめ（§4-2）→ 判定表 → 今の機械の確かめ（§4-3 の 5）
+                pr["need_quote_fail"] = check_quote(ans["need_quote"], nu, overlap=False)
+                for q in KIND_Q[kind]:
+                    if raw[q] == YES:
+                        f = check_quote(ans[f"{q}_quote"], ou)
+                        if f or pr["need_quote_fail"]:
+                            pr["demoted"][q] = f or "need_quote"
+                if nd["kind"] == KIND_UNKNOWN:
+                    pr.update(label="unclear", reason="語句の確かめ", detail="求めの種類")
+                else:
+                    chk = {q: (UNK if q in pr["demoted"] else v) for q, v in raw.items()}
+                    lc, rc, dc = decide(nd["kind"], chk)
+                    if lc == "unclear" and rc == "AI の答え" and any(q in pr["demoted"] for q in KIND_Q[nd["kind"]]):
+                        rc = "語句の確かめ"
+                    if lc not in ("unclear", "irrelevant"):
+                        if R["kind"] in ("力", "関心") and R["exclude"]:
+                            pr["machine"].append("関門（§1）が力の側の引用に当たる")
+                        if CK.cond_clash(L["text"], R["text"]):
+                            pr["machine"].append("条件（§7）が違う")
+                        if pr["machine"]:
+                            lc, rc, dc = "unclear", "今の機械の確かめ", lc
+                    pr.update(label=lc, reason=rc, detail=dc)
+        pairs[cid] = pr
+        labels[cid] = {"cand": c, "link": pr["label_model"], "final": pr["label"],
+                       "why": [pr["reason"]] if pr["reason"] else [], "lab": {}}
+    nfail = sum(fails.values())
+    ok = not (sent and nfail > FORM_FAIL_SHARE * sent)
+    return {"labels": labels, "needs": needs, "pairs": pairs, "texts": texts,
+            "counts": {"ok": ok, "sent": sent, "form_fail": nfail, "form_fail_by": fails, "negation_only": len(drop)}}
+
+
+def _tokens(rr):
+    tm = (rr or {}).get("timings") or {}
+    tin = int((rr or {}).get("prompt_tokens") or tm.get("prompt_n") or 0)
+    tout = int((rr or {}).get("completion_tokens") or tm.get("predicted_n") or 0)
+    sec = None
+    if (rr or {}).get("t_send") is not None and (rr or {}).get("t_end") is not None:
+        sec = round(rr["t_end"] - rr["t_send"], 3)
+    return {"prompt_tokens": tin, "completion_tokens": tout, "seconds": sec}
+
+
+def summarize(res_by_dir, passed_field):
+    """全体の数（§6）。res_by_dir: {向き: ask_direction の返り値}。passed_field: 補完で渡さなかった same_field の数。"""
+    from collections import Counter
+    out = {"calls": {"need": 0, "pair": 0}, "prompt_tokens": 0, "completion_tokens": 0, "labels_model": Counter(), "labels": Counter(),
+           "reasons_model": Counter(), "reasons": Counter(), "need_kinds_raw": Counter(), "need_kinds": Counter(),
+           "machine_kinds": Counter(), "yes": 0, "yes_demoted": 0, "need_yes": 0, "need_yes_demoted": 0,
+           "quote_fails": Counter(), "need_quote_fails": Counter(), "n3_quote_fails": Counter(), "form_fail_by": Counter(),
+           "not_asked": Counter(), "same_field_not_passed": passed_field, "directions_ok": {}}
+    for pid, res in res_by_dir.items():
+        out["directions_ok"][pid] = res["counts"]["ok"]
+        out["form_fail_by"].update({k: v for k, v in res["counts"]["form_fail_by"].items() if v})
+        for nd in res["needs"].values():
+            out["calls"]["need"] += 1
+            out["prompt_tokens"] += nd["prompt_tokens"]
+            out["completion_tokens"] += nd["completion_tokens"]
+            out["need_kinds_raw"][nd["kind_raw"] or "形の失敗"] += 1
+            out["need_kinds"][nd["kind"] or "形の失敗"] += 1
+            if nd["machine_kind"]:
+                out["machine_kinds"][nd["machine_kind"]] += 1
+            for q in ("N1", "N2"):
+                if nd["answers"].get(q) == YES and not nd["machine_kind"]:
+                    out["need_yes"] += 1
+                    if q in nd["demoted"]:
+                        out["need_yes_demoted"] += 1
+                        out["quote_fails"][nd["demoted"][q]] += 1
+            if nd["n3_quote_fail"] and nd["answers"].get("N3") == YES:
+                out["n3_quote_fails"][nd["n3_quote_fail"]] += 1
+        for pr in res["pairs"].values():
+            out["labels_model"][pr["label_model"]] += 1
+            out["labels"][pr["label"]] += 1
+            if pr["reason_model"]:
+                out["reasons_model"][pr["reason_model"]] += 1
+            if pr["reason"]:
+                out["reasons"][pr["reason"]] += 1
+            if not pr["asked"]:
+                out["not_asked"][pr["reason"] or pr["detail_model"] or "?"] += 1
+                continue
+            out["calls"]["pair"] += 1
+            out["prompt_tokens"] += pr["prompt_tokens"]
+            out["completion_tokens"] += pr["completion_tokens"]
+            if pr["need_quote_fail"]:
+                out["need_quote_fails"][pr["need_quote_fail"]] += 1
+            for q in KIND_Q.get(pr["kind_raw"], ()):
+                if pr["answers"].get(q) == YES:
+                    out["yes"] += 1
+                    if q in pr["demoted"]:
+                        out["yes_demoted"] += 1
+                        if pr["demoted"][q] != "need_quote":
+                            out["quote_fails"][pr["demoted"][q]] += 1
+    out["calls"]["total"] = out["calls"]["need"] + out["calls"]["pair"]
+    yes_all = out["yes"] + out["need_yes"]
+    out["yes_demoted_share"] = round((out["yes_demoted"] + out["need_yes_demoted"]) / yes_all, 4) if yes_all else None
+    return {k: (dict(sorted(v.items())) if isinstance(v, Counter) else v) for k, v in out.items()}

@@ -29,7 +29,9 @@ class LocalHttp:
             h["X-Api-Key"] = self.api_key
         return h
 
-    def body(self, prompt, max_tokens):
+    def body(self, prompt, max_tokens, schema=None):
+        """schema（質問の方式・指示書91 だけ）：{"name", "schema"}。答えの形を JSON スキーマで縛る（response_format）。
+        無ければ前と同じ中身（ほかの版の送る中身は変わらない）。"""
         d = self.decoding
         b = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "temperature": d["temperature"],
              "top_p": d["top_p"], "seed": d["seed"], "max_tokens": max_tokens, "reasoning_effort": d["reasoning_effort"]}
@@ -37,11 +39,14 @@ class LocalHttp:
             b["chat_template_kwargs"] = {"reasoning_effort": d["reasoning_effort"]}
         if self.stream:
             b.update(stream=True, stream_options={"include_usage": True})
+        if schema is not None:
+            b["response_format"] = {"type": "json_schema", "json_schema": {"name": schema["name"], "schema": schema["schema"], "strict": True}}
         return b
 
-    def complete(self, prompt, max_tokens):
+    def complete(self, prompt, max_tokens, schema=None):
         """返り値: {text, reasoning, finish_reason, usage, timings, t_send, t_first, t_first_content, t_end}（時刻は clock の値）。"""
-        req = urllib.request.Request(self.base_url + "/v1/chat/completions", data=json.dumps(self.body(prompt, max_tokens)).encode("utf-8"),
+        body = self.body(prompt, max_tokens) if schema is None else self.body(prompt, max_tokens, schema)
+        req = urllib.request.Request(self.base_url + "/v1/chat/completions", data=json.dumps(body).encode("utf-8"),
                                      headers=self._headers("text/event-stream" if self.stream else "application/json"))
         out = {"text": "", "reasoning": "", "finish_reason": None, "usage": None, "timings": None, "t_send": self.clock(),
                "t_first": None, "t_first_content": None, "t_end": None}

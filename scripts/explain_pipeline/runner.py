@@ -71,13 +71,14 @@ def _call(endpoint, stage, pid, prompt, max_tokens, origin, clock, schema=None):
 
 def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, origin=0.0, clock=time.time, cells=("A", "B", "C"),
              label_sha=None, select_sha=None, bound_for_no_purpose=False, strip_label_words=False, guards=None, label_batch=None,
-             questions=False):
+             questions=False, question_max_tokens=None):
     """1 組。spec: {"id", "a", "b", "people": {"A": {"name", "tag"}, "B": …}, "names": [表示名…]}。
     bound_for_no_purpose: 目的の欄が無い人の縛りの目的を足す（指示書81 追補1 §3-3。既定は切る）。
     strip_label_words: ① からラベルの語を機械で消してから確かめる（2026-11-26。既定は切る）。
     guards: 取り違えを止める確かめの規則の版（指示書89。None なら当てない）。C4 はラベルの段の後、C1〜C4 はカードに当てる。
     label_batch: ラベル v0.4 の小分け {"size", "seed"}（指示書90。None ならラベル v0.3 を向きごとに 1 回）。
     questions: 質問の方式（指示書91。候補は A だけ。label_batch とは一緒に使わない）。
+    question_max_tokens: 質問の段の出力の上限（指示書91 追補2 §1。None なら max_tokens。選ぶ段は max_tokens のまま）。
     返り値: (outputs, record)。outputs には文、record には数と時刻だけ（確かめの中身の語は outputs["guards"] にだけ）。"""
     if guards and guards != GD.GUARD_VERSION:
         raise ValueError("知らない確かめの版")
@@ -114,7 +115,8 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
         out["questions"] = {}
         for pid, _dname, x, _y in PR.LABEL_DIRS:
             def send(cid, prompt, name, _pid=pid):
-                r, rr = _call(endpoint, "label", cid, prompt, max_tokens, origin, clock, schema={"name": name, "schema": QS.SCHEMAS[name]})
+                r, rr = _call(endpoint, "label", cid, prompt, question_max_tokens or max_tokens, origin, clock,
+                              schema={"name": name, "schema": QS.SCHEMAS[name]})
                 rr["question"] = {"dir": _pid, "kind": "need" if re.search(r"\.n\d+$", cid) else "pair", "schema": name}
                 rec["requests"].append(rr)
                 out["label"][cid] = {"text": r.get("text"), "reasoning": r.get("reasoning")}

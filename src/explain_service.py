@@ -234,7 +234,7 @@ def make_pair(a, b, ctx, ep, cfg):
                            clock=time.time, cells=RT.cells(cfg), label_sha=cfg["prompts"]["label_sha256"],
                            select_sha=cfg["prompts"]["select_sha256"], bound_for_no_purpose=RT.bound_for_no_purpose(cfg),
                            strip_label_words=RT.strip_label_words(cfg), guards=RT.guards(cfg), label_batch=RT.label_batch(cfg),
-                           questions=bool(RT.questions(cfg)))
+                           questions=bool(RT.questions(cfg)), question_max_tokens=RT.question_max_tokens(cfg))
     errors = [q["error"] for q in rec["requests"] if q["error"]]
     if errors:
         return {"status": "pending", "reason": errors[0]}          # 推論先に届かない・切れた：予定に残す

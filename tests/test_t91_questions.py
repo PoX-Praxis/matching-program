@@ -365,7 +365,7 @@ def test_t639_version_v10_records_and_display():
     keys = {v: RT.version_key(RT.load(env={}, version=v), X.SCHEMA_VERSION, X.RELATION_RULE_VERSION) for v in RT.VERSIONS}
     assert keys["explain-v06"].startswith("explain-v06:38512d95") and keys["explain-v07"].startswith("explain-v07:331fa7d5")
     assert keys["explain-v08"].startswith("explain-v08:89bdbfb9") and keys["explain-v09"].startswith("explain-v09:7256a09c")
-    assert keys["p81"].startswith("p81:e042b6f5") and keys["explain-v10"].startswith("explain-v10:985b717b")
+    assert keys["p81"].startswith("p81:e042b6f5") and keys["explain-v10"].startswith("explain-v10:23e307a5")
     assert RT.DEFAULT_VERSION == "explain-v07" and RT.version_of({}) == "explain-v07"
     cfg = _cfg()
     assert RT.questions(cfg) == QS.RULES_VERSION == "q91-v2" and RT.cells(cfg) == ("A",) and RT.label_batch(cfg) is None

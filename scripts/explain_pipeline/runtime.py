@@ -115,7 +115,16 @@ def questions(cfg):
             raise ValueError("質問の方式は候補 A だけ")
         if not PR.is_select_v05(cfg["prompts"]["select_sha256"]):
             raise ValueError("質問の方式の選ぶ段は v0.5")
+    if cfg["pipeline"].get("question_max_tokens") is not None and not v:
+        raise ValueError("質問の段の上限は質問の方式のときだけ")
     return v
+
+
+def question_max_tokens(cfg):
+    """質問の段（求めの質問・組の質問）の出力の上限（指示書91 追補2 §1。`[pipeline] question_max_tokens`）。
+    無ければ None（選ぶ段と同じ [generation] max_tokens）。上限で止まった答えは形の失敗（length）。"""
+    n = cfg["pipeline"].get("question_max_tokens")
+    return int(n) if n is not None else None
 
 
 def cells(cfg):
@@ -141,7 +150,7 @@ def _strip_part(cfg):
         out["label_batch"] = [lb["size"], lb["seed"]]
     if questions(cfg):                                                 # 質問の方式（指示書91）：規則の版と答えの形のスキーマ
         from . import questions as QS
-        out["questions"] = [QS.RULES_VERSION, QS.SCHEMAS_SHA256]
+        out["questions"] = [QS.RULES_VERSION, QS.SCHEMAS_SHA256] + ([question_max_tokens(cfg)] if question_max_tokens(cfg) else [])
     return out
 
 
@@ -212,7 +221,7 @@ def version_key(cfg, schema_version=None, relation_rule_version=None):
 def _questions_record(cfg):
     from . import questions as QS
     return {"rules": QS.RULES_VERSION, "prompt_sha256": QS.SHA256, "schemas_sha256": QS.SCHEMAS_SHA256,
-            "schemas": {k: QS.schema_sha256(k) for k in QS.SCHEMAS}}
+            "schemas": {k: QS.schema_sha256(k) for k in QS.SCHEMAS}, "max_tokens": question_max_tokens(cfg)}
 
 
 def version_record(cfg, backend, gpu=None, code_commit=None, extra=None):

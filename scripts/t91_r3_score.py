@@ -1,17 +1,20 @@
 """指示書91 追補2 §3：r3 の記録をまとめ、正解の札と比べる（モデルは走らせない。費用 0）。本番の流れからは呼ばれない。
 
-  python scripts/t91_r3_score.py --run local/t91_r3/run [--gold 組の一覧の JSON] [--exclude T080,T095 | --exclude stage4] [--json 出力]
+  python scripts/t91_r3_score.py --run local/t91_r3/run [--gold 組の一覧の JSON] [--exclude T054,T069 | --exclude stage4] [--json 出力]
 
 - まとめ（関門 G3 で見るもの）：形の失敗の数・割合・理由／「はい」のうち語句の確かめで落ちた数・割合・理由／
   1 回あたりの出力 token（中央・最大）・時間（中央・最大）・全体の時間と費用の見積もり／KAORU×PA の 90 回に当てはめた時間の見込み
 - 参考（合否にしない）：正解の札 × AI の答えのままの札の表・確かめの後の表／言い過ぎ・見つける力・強めすぎた数／求めの種類・条件の印の当たり
   数え方（定義 v1.1 §0-1・§7-2。段階 2 の案 v0.2 §6 の文はこの環境に無いので、v1.1 の文から決めた）：
   - 関係あり＝同じ・一部・補う・同じ関心・同じ領域の行い。「そのまま応える」（同じ・同じ関心）と、それ以外（一部・補う・同じ領域の行い）を分けても数える
-  - 言い過ぎ＝正解が関係なしの組のうち、AI が関係ありの札を付けた数（分母は正解が関係なしの組）
+  - 言い過ぎ＝正解が関係なし・わからないの組のうち、AI が関係ありの札を付けた数（分母は正解が関係なし・わからないの組。
+    KAORU の決定 2026-12-28。関係なし・わからないに分けた数も出す）
   - 見つける力＝正解が関係ありの組のうち、AI も関係ありの札を付けた数（分母は正解が関係ありの組）
   - 強めすぎた＝正解が一部・補うの組で、AI が同じと言った数（v1.1 §7-2 の 2）。正解が同じ領域の行いで AI が同じ関心も別に数える
-  - 正解が わからない の組は、表にだけ並べる（言い過ぎ・見つける力には入れない）
-- 組の一覧（--gold）と外す id（--exclude）を受け取れる（段階 4 で使う。stage4 は T080・T095・T108・T099・T114）
+  - 正解が わからない の組は、言い過ぎの分母に入れる（見つける力には入れない）
+- 組の一覧（--gold）と外す id（--exclude）を受け取れる（段階 4 で使う。stage4 は STAGE4_EXCLUDE の 11 組。KAORU の決定 2026-12-28）
+- 練習用（--gold を付けないとき）では T006・T012・T045 を参考にし、除いた数（reference）と全部の数（reference_all）を両方出す
+  （KAORU の決定 2026-12-28）。--aside で替えられる（--aside none で参考の組なし）
 - 出すのは数・番号・札の名前だけ（文は出さない）"""
 import argparse
 import json
@@ -33,6 +36,9 @@ DIRECT = ("同じ", "同じ関心")                       # そのまま応え�
 KIND_JA = {"物": "物など"}                          # ファイルの need_type → 種類の名前
 PRICE_DEFAULT = 5.0
 KAORU_PA_CALLS = 90                                  # 報告91 §5（KAORU×PA の回数）
+NOT_RELATED = ("関係なし", "わからない")              # 言い過ぎの分母（KAORU の決定 2026-12-28）
+STAGE4_EXCLUDE = ("T054", "T069", "T072", "T080", "T088", "T094", "T095", "T099", "T108", "T114", "T142")   # 段階 4 で外す 11 組（練習用には無い）
+PRACTICE_ASIDE = ("T006", "T012", "T045")            # 練習用で参考にする組（除いた数と全部の数を両方出す）
 
 
 def _read_jsonl(path):
@@ -58,7 +64,7 @@ def exclude_ids(arg):
     if not arg:
         return ()
     if arg == "stage4":
-        return R3.STAGE4_EXCLUDE
+        return STAGE4_EXCLUDE
     return tuple(x.strip() for x in arg.split(",") if x.strip())
 
 
@@ -120,7 +126,7 @@ def summary(pairs, needs, calls, rec, price=PRICE_DEFAULT):
 
 def _metrics(gold, got):
     """gold・got：{id: 札（日本語）}。"""
-    neg = [i for i, g in gold.items() if g == "関係なし"]
+    neg = [i for i, g in gold.items() if g in NOT_RELATED]
     pos = [i for i, g in gold.items() if g in RELATED]
     over = [i for i in neg if got.get(i) in RELATED]
     find = [i for i in pos if got.get(i) in RELATED]
@@ -128,7 +134,9 @@ def _metrics(gold, got):
     other = [i for i in pos if gold[i] not in DIRECT]
     strong = [i for i in pos if gold[i] in ("一部", "補う") and got.get(i) == "同じ"]
     strong_f = [i for i in pos if gold[i] == "同じ領域の行い" and got.get(i) == "同じ関心"]
-    return {"overclaim": {"n": len(over), "of": len(neg), "share": _share(len(over), len(neg)), "ids": sorted(over)},
+    return {"overclaim": {"n": len(over), "of": len(neg), "share": _share(len(over), len(neg)), "ids": sorted(over),
+                          "by_gold": {g: {"n": sum(1 for i in over if gold[i] == g), "of": sum(1 for i in neg if gold[i] == g)}
+                                      for g in NOT_RELATED}},
             "find": {"n": len(find), "of": len(pos), "share": _share(len(find), len(pos))},
             "find_direct": {"n": sum(1 for i in direct if got.get(i) in RELATED), "of": len(direct)},
             "find_other": {"n": sum(1 for i in other if got.get(i) in RELATED), "of": len(other)},
@@ -186,11 +194,35 @@ def reference(gold_pairs, pairs, needs, exclude=()):
                                "model": dict(sorted(flags["model"].items())), "checked": dict(sorted(flags["checked"].items()))}}
 
 
-def score(run_dir, gold_path=None, exclude=(), price=PRICE_DEFAULT):
+def aside_ids(arg, gold_path=None):
+    """参考にする組。指定が無ければ、練習用（--gold なし）は PRACTICE_ASIDE、ほかは無し。none で無し。"""
+    if arg is None:
+        return PRACTICE_ASIDE if gold_path is None else ()
+    if arg in ("", "none"):
+        return ()
+    return tuple(x.strip() for x in arg.split(",") if x.strip())
+
+
+def score(run_dir, gold_path=None, exclude=(), price=PRICE_DEFAULT, aside=None):
+    """reference は外す id と参考の組を除いた数、reference_all は外す id だけを除いた数（参考の組も入れた全部）。"""
     pairs, needs, calls, rec = load_run(run_dir)
     gold_pairs = R3.load(gold_path)
-    return {"summary": summary(pairs, needs, calls, rec, price), "reference": reference(gold_pairs, pairs, needs, exclude),
+    aside = aside_ids(aside, gold_path) if (aside is None or isinstance(aside, str)) else tuple(aside)
+    ref = reference(gold_pairs, pairs, needs, tuple(exclude) + tuple(aside))
+    ref["aside"] = sorted(set(aside) & {g["id"] for g in gold_pairs})
+    return {"summary": summary(pairs, needs, calls, rec, price), "reference": ref,
+            "reference_all": reference(gold_pairs, pairs, needs, exclude), "aside": sorted(aside),
             "version_key": rec.get("version_key"), "state": rec.get("state"), "pairs_done": len(pairs)}
+
+
+def _show_metrics(r, label, say):
+    for k in ("raw", "checked"):
+        m = r[f"metrics_{k}"]
+        o = m["overclaim"]["by_gold"]
+        say(f"参考・{label}（{'AI の答えのまま' if k == 'raw' else '確かめの後'}・{r['scored']} 組）：言い過ぎ {m['overclaim']['n']}/{m['overclaim']['of']}"
+            f"（関係なし {o['関係なし']['n']}/{o['関係なし']['of']}・わからない {o['わからない']['n']}/{o['わからない']['of']}）・"
+            f"見つける力 {m['find']['n']}/{m['find']['of']}（そのまま応える {m['find_direct']['n']}/{m['find_direct']['of']}・"
+            f"ほか {m['find_other']['n']}/{m['find_other']['of']}）・強めすぎた {m['strengthened']['n']}・札が同じ {m['exact']['n']}/{m['exact']['of']}")
 
 
 def show(res, say=print):
@@ -204,11 +236,11 @@ def show(res, say=print):
     if s["kaoru_pa_estimate"]:
         e = s["kaoru_pa_estimate"]
         say(f"KAORU×PA {e['calls']} 回の見込み：{e['seconds_median']}〜{e['seconds_max']} 秒（起動を除く）・{e['usd_median']}〜{e['usd_max']} ドル")
-    for k in ("raw", "checked"):
-        m = r[f"metrics_{k}"]
-        say(f"参考（{'AI の答えのまま' if k == 'raw' else '確かめの後'}）：言い過ぎ {m['overclaim']['n']}/{m['overclaim']['of']}・"
-            f"見つける力 {m['find']['n']}/{m['find']['of']}（そのまま応える {m['find_direct']['n']}/{m['find_direct']['of']}・"
-            f"ほか {m['find_other']['n']}/{m['find_other']['of']}）・強めすぎた {m['strengthened']['n']}・札が同じ {m['exact']['n']}/{m['exact']['of']}")
+    if res.get("aside"):
+        _show_metrics(r, f"参考の組 {'・'.join(res['aside'])} を除いた数", say)
+        _show_metrics(res["reference_all"], "全部の数", say)
+    else:
+        _show_metrics(r, "全部の数", say)
     nk, cf = r["need_kind"], r["condition_flag"]
     say(f"求めの種類（AI に聞いた {nk['asked']}）：答えのまま {nk['raw_hit']}・確かめの後 {nk['checked_hit']}／機械 {nk['machine_hit']}/{nk['machine']}")
     say(f"条件の印：答えのまま {cf['hit_model']}/{cf['of']}・確かめの後 {cf['hit_checked']}/{cf['of']}")
@@ -218,11 +250,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--run", required=True)
     ap.add_argument("--gold", default=None, help="組の一覧（無ければ練習用 50 組）")
-    ap.add_argument("--exclude", default="", help="外す id（, で区切る。stage4 は段階 4 の 5 つ）")
+    ap.add_argument("--exclude", default="", help="外す id（, で区切る。stage4 は段階 4 の 11 組）")
+    ap.add_argument("--aside", default=None, help="参考にする組（, で区切る。指定なしなら練習用は T006・T012・T045。none で無し）")
     ap.add_argument("--price", type=float, default=PRICE_DEFAULT)
     ap.add_argument("--json", default=None)
     a = ap.parse_args(argv)
-    res = score(a.run, a.gold, exclude_ids(a.exclude), a.price)
+    res = score(a.run, a.gold, exclude_ids(a.exclude), a.price, aside=aside_ids(a.aside, a.gold))
     show(res)
     if a.json:
         json.dump(res, open(a.json, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

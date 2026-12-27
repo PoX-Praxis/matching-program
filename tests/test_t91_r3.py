@@ -12,6 +12,8 @@ r3 の練習用（架空の文だけ）と偽の推論先・偽の vLLM だけ�
 647 偽の vLLM でジョブの中身（bash）を最後まで通す：記録のファイル・送った体（上限 4,000・スキーマ・strict・温度 0・seed 0）・
     vLLM のログ・形の失敗をわざと入れる
 648 採点：数え方（言い過ぎ・見つける力・強めすぎた・種類・印）・組の一覧と外す id を受け取る
+649 採点の直し（KAORU の決定 2026-12-28）：言い過ぎは正解が関係なし・わからないの組を合わせて数える／練習用では T006・T012・T045 を
+    参考にし、除いた数と全部の数を両方出す／stage4 の外す id は 11 組
 """
 import hashlib
 import json
@@ -53,7 +55,7 @@ def test_t642_r3_practice_file_fixed():
     assert len(pairs) == 50 and [p["id"] for p in pairs] == [f"T{i:03d}" for i in range(1, 51)]
     assert all(set(p) == KEYS for p in pairs) and {p["definition"] for p in pairs} == {"v1.1"}
     assert len({p["need_id"] for p in pairs}) == 10 and set(R3.HIDDEN) < KEYS
-    assert not set(R3.STAGE4_EXCLUDE) & {p["id"] for p in pairs}
+    assert not set(SC.STAGE4_EXCLUDE) & {p["id"] for p in pairs}
     found = [os.path.join(d, f) for d, _, fs in os.walk(ROOT) if ".git" not in d for f in fs if f.startswith("r3_test")]
     assert found == []                                                           # 試験用は置かない（追補2 §2）
     with pytest.raises(ValueError):                                              # 練習用は sha256 を確かめる
@@ -306,7 +308,8 @@ def test_t647_job_contents_on_fake_vllm(tmp_path):
     # 採点が読める（外す id は練習用に無い）
     sc = SC.score(str(out), exclude=SC.exclude_ids("stage4"))
     assert sc["summary"]["form_fail"]["n"] == 3 and sc["summary"]["finish_length"] == 1
-    assert sc["reference"]["scored"] == 50 and sc["reference"]["exclude_not_found"] == sorted(R3.STAGE4_EXCLUDE)
+    assert sc["reference_all"]["scored"] == 50 and sc["reference_all"]["exclude_not_found"] == sorted(SC.STAGE4_EXCLUDE)
+    assert sc["reference"]["scored"] == 47 and sc["aside"] == ["T006", "T012", "T045"]
     # 途中で止まったとき（results.json が無い）も、そこまでを読める
     os.remove(out / "results.json")
     sc2 = SC.score(str(out))
@@ -328,7 +331,8 @@ def test_t648_scoring_definitions():
     needs = {"N1": {"kind_raw": "行い", "kind": "行い", "machine_kind": None}, "N2": {"kind_raw": "両方", "kind": "物など", "machine_kind": None}}
     r = SC.reference(gold, pairs, needs)
     m = r["metrics_raw"]
-    assert m["overclaim"] == {"n": 1, "of": 2, "share": 0.5, "ids": ["G3"]}                   # 関係なしに 一部
+    assert m["overclaim"] == {"n": 2, "of": 3, "share": 0.6667, "ids": ["G3", "G6"],          # 関係なしに 一部・わからないに 同じ
+                              "by_gold": {"関係なし": {"n": 1, "of": 2}, "わからない": {"n": 1, "of": 1}}}
     assert m["find"]["n"] == 4 and m["find"]["of"] == 5                                     # G0・G1・G2・G5（G7 は わからない）
     assert m["find_direct"] == {"n": 1, "of": 2} and m["find_other"] == {"n": 3, "of": 3}
     assert m["strengthened"] == {"n": 1, "ids": ["G1"]} and m["strengthened_field_to_interest"] == {"n": 1, "ids": ["G5"]}
@@ -339,5 +343,52 @@ def test_t648_scoring_definitions():
     # 外す id と、答えの無い組
     r2 = SC.reference(gold, pairs[:-1], needs, exclude=("G3", "T080"))
     assert r2["scored"] == 7 and r2["excluded"] == ["G3"] and r2["exclude_not_found"] == ["T080"] and r2["missing"] == ["G7"]
-    assert r2["metrics_raw"]["overclaim"]["n"] == 0 and r2["table_raw"]["同じ関心"] == {"答えなし": 1}
-    assert SC.exclude_ids("stage4") == ("T080", "T095", "T108", "T099", "T114") and SC.exclude_ids("A1, B2") == ("A1", "B2")
+    assert r2["metrics_raw"]["overclaim"]["n"] == 1 and r2["metrics_raw"]["overclaim"]["ids"] == ["G6"]
+    assert r2["table_raw"]["同じ関心"] == {"答えなし": 1}
+    assert SC.exclude_ids("A1, B2") == ("A1", "B2")
+
+
+def _fake_run(folder, labels):
+    """採点だけを試す記録（r3_main の出力の形・labels：{id: (AI の答えのまま, 確かめの後)}）。"""
+    os.makedirs(folder, exist_ok=True)
+    pairs = [{"id": p["id"], "need_id": p["need_id"], "asked": True, "label_model": labels.get(p["id"], ("irrelevant",) * 2)[0],
+              "label": labels.get(p["id"], ("irrelevant",) * 2)[1], "condition_flag_model": "なし", "condition_flag": "なし",
+              "kind_raw": "行い", "kind": "行い", "machine_kind": None, "answers": {}, "demoted": {}} for p in R3.load()]
+    json.dump({"pairs": pairs, "needs": {}, "counts": {}}, open(os.path.join(folder, "results.json"), "w", encoding="utf-8"))
+    return folder
+
+
+def test_t649_scoring_decisions_2026_12_28(tmp_path):
+    gold = {p["id"]: p["label"] for p in R3.load()}
+    # 1. 言い過ぎ：正解が関係なし（15）・わからない（4）を合わせた 19 組が分母
+    folder = _fake_run(str(tmp_path / "a"), {i: ("same_kind", "irrelevant") for i, g in gold.items() if g in ("関係なし", "わからない")})
+    sc = SC.score(folder, aside="none")
+    m = sc["reference"]["metrics_raw"]["overclaim"]
+    assert (m["n"], m["of"]) == (19, 19) and m["by_gold"] == {"関係なし": {"n": 15, "of": 15}, "わからない": {"n": 4, "of": 4}}
+    assert sc["reference"]["metrics_checked"]["overclaim"]["n"] == 0 and sc["aside"] == [] and sc["reference"]["scored"] == 50
+    # 2. 練習用の参考の組：T006（一部）・T012（わからない）・T045（関係なし）。除いた数と全部の数の両方
+    assert SC.PRACTICE_ASIDE == ("T006", "T012", "T045") and [gold[i] for i in SC.PRACTICE_ASIDE] == ["一部", "わからない", "関係なし"]
+    folder = _fake_run(str(tmp_path / "b"), {"T006": ("same_kind",) * 2, "T012": ("same_kind",) * 2, "T045": ("partial",) * 2})
+    sc = SC.score(folder)
+    assert sc["aside"] == ["T006", "T012", "T045"] and sc["reference"]["aside"] == ["T006", "T012", "T045"]
+    assert sc["reference"]["scored"] == 47 and sc["reference_all"]["scored"] == 50
+    assert sc["reference"]["metrics_raw"]["overclaim"]["n"] == 0 and sc["reference_all"]["metrics_raw"]["overclaim"]["n"] == 2
+    assert sc["reference"]["metrics_raw"]["overclaim"]["of"] == 17 and sc["reference_all"]["metrics_raw"]["overclaim"]["of"] == 19
+    assert sc["reference"]["metrics_raw"]["find"]["of"] == 30 and sc["reference_all"]["metrics_raw"]["find"]["of"] == 31
+    assert sc["reference_all"]["metrics_raw"]["find"]["n"] == 1 and sc["reference_all"]["metrics_raw"]["strengthened"]["ids"] == ["T006"]
+    assert SC.aside_ids(None) == SC.PRACTICE_ASIDE and SC.aside_ids(None, "other.json") == () and SC.aside_ids("none") == ()
+    assert SC.aside_ids("T001, T002") == ("T001", "T002")
+    said = []
+    SC.show(sc, say=said.append)
+    assert any("除いた数" in x and "47 組" in x for x in said) and any("全部の数" in x and "50 組" in x for x in said)
+    # 3. stage4 の外す id は 11 組（練習用には無い）
+    assert SC.exclude_ids("stage4") == ("T054", "T069", "T072", "T080", "T088", "T094", "T095", "T099", "T108", "T114", "T142")
+    assert not hasattr(R3, "STAGE4_EXCLUDE")
+    sc = SC.score(folder, exclude=SC.exclude_ids("stage4"))
+    assert sc["reference_all"]["exclude_not_found"] == sorted(SC.STAGE4_EXCLUDE) and sc["reference_all"]["scored"] == 50
+    # 命令の形でも同じ
+    out = tmp_path / "s.json"
+    assert SC.main(["--run", folder, "--exclude", "stage4", "--json", str(out)]) == 0
+    assert json.load(open(out, encoding="utf-8"))["aside"] == ["T006", "T012", "T045"]
+    assert SC.main(["--run", folder, "--aside", "none", "--json", str(out)]) == 0
+    assert json.load(open(out, encoding="utf-8"))["reference"]["scored"] == 50

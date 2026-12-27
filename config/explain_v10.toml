@@ -1,6 +1,6 @@
 # 説明の生成の版 explain-v10（指示書91・段階 3）。explain-v09 との違い：ラベルの段を質問の方式にした
 # （求めの質問を部品ごとに 1 回・組の質問を 1 回に 1 組・答えは「はい・いいえ・わからない」を JSON スキーマで縛る・ラベルは機械の判定表。
-# プロンプトは docs/prompts/explanation_questions_v0.1.txt。規則の版 q91-v1）。候補は A だけ（B・C は AI に聞かない）。
+# プロンプトは docs/prompts/explanation_questions_v0.1.txt。規則の版 q91-v1。追補1 で q91-v2：条件はラベルを下げず印で残す）。候補は A だけ（B・C は AI に聞かない）。
 # 選ぶ段 v0.5（v0.4 ＋ same_field の説明・fails_if を外す）。確かめ g89-v1・ラベルの語を消すスイッチは explain-v09 と同じ。
 # 本番の既定ではない（既定は explain-v07）。POX_EXPLAIN_VERSION=explain-v10 で選ぶ。以下は explain-v09 の説明：
 # 説明の生成の版 explain-v09（指示書90 順3【B】）。explain-v08 との違いは、ラベルの段だけ：ラベル v0.4（定義の文は v0.3 のまま。
@@ -54,7 +54,7 @@ cells = "A"                 # 候補 A だけ（両方向。B・C は AI に聞�
 bound_for_no_purpose = false
 strip_label_words = true      # ① からラベルの語を機械で消す（#233）。explain-v07 では入
 guards = "g89-v1"             # 取り違えを止める機械の確かめ（指示書89 の C1〜C5。規則の版。版の鍵に入る）
-questions = "q91-v1"          # 質問の方式（指示書91）の規則の版：語句の確かめ・判定表・形の確かめ・先に外す（版の鍵に入る。答えの形のスキーマの sha256 も）
+questions = "q91-v2"          # 質問の方式（指示書91）の規則の版：語句の確かめ・判定表・形の確かめ・先に外す・条件の印（追補1 で v2。版の鍵に入る。答えの形のスキーマの sha256 も）
 
 [hf_jobs]
 # ここは版の鍵に入らない（ジョブの起こし方と費用の歯止めだけ。指示書84 §1-3）

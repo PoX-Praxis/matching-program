@@ -5,7 +5,8 @@
 - inject(番号, プロンプト, スキーマの名前) が返す種類の崩れを、わざと入れる：
   形の失敗 json（JSON が崩れる）・missing（欄が欠ける）・value（答えの値が違う）・length（上限で止まる）・error（推論先の誤り）
   語句の間違い q_empty（空）・q_absent（原文に無い）・q_nooverlap（見る部分と重ならない）・q_short（短すぎる）・q_need（need_quote が原文に無い）
-  語句の間違いを入れる回は、答えをすべて「はい」にする（下げるのが見えるように）"""
+  語句の間違いを入れる回は、答えをすべて「はい」にする（下げるのが見えるように）
+  条件（追補1）c_no・c_unk：答えをすべて「はい」（語句は正しく写す）にして、C だけを「いいえ」「わからない」にする"""
 import hashlib
 import json
 import os
@@ -20,6 +21,7 @@ from explain_pipeline import questions as QS  # noqa: E402
 
 FORM = ("json", "missing", "value", "length", "error")
 QUOTE = ("q_empty", "q_absent", "q_nooverlap", "q_short", "q_need")
+COND = {"c_no": QS.NO, "c_unk": QS.UNK}
 _H = (lambda s: int(hashlib.sha256(s.encode("utf-8")).hexdigest()[:8], 16))
 WEIGHTS = {"N1": (6, 2, 2), "N2": (3, 6, 1), "N3": (2, 6, 2), "C": (7, 2, 1)}   # はい・いいえ・わからない の重み（十のうち）
 WEIGHT_Q = (3, 5, 2)
@@ -79,7 +81,9 @@ def answer(prompt, kind=None):
     for f in p["fields"]:
         if f.endswith("_quote"):
             continue
-        d[f] = QS.YES if kind in QUOTE else _pick(prompt + f, WEIGHTS.get(f, WEIGHT_Q))
+        d[f] = QS.YES if (kind in QUOTE or kind in COND) else _pick(prompt + f, WEIGHTS.get(f, WEIGHT_Q))
+        if kind in COND and f == "C":
+            d[f] = COND[kind]
     out = {}
     for f in p["fields"]:
         if f == "need_quote":
@@ -121,7 +125,7 @@ class FakeQ:
         if self.prompts is not None:
             self.prompts.append(prompt)
         kind = self.inject(i, prompt, (schema or {}).get("name")) if self.inject else None
-        self.calls.append({"i": i, "stage": p["stage"], "schema": (schema or {}).get("name"), "inject": kind})
+        self.calls.append({"i": i, "stage": p["stage"], "schema": (schema or {}).get("name"), "inject": kind, "max_tokens": max_tokens})
         if p["stage"] != "select" and schema is None:
             raise AssertionError("質問の段にスキーマが無い")
         if kind == "error":

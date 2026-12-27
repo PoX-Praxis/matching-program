@@ -13,6 +13,8 @@
 638 選ぶ段への受け渡し：same_field は共鳴の目的だけに渡して状態に数える・補完では渡さず「目的が補完」と残す・組の行に fails_if が無い
 639 版 explain-v10：鍵・既定は explain-v07 のまま・ほかの版の鍵は前と同じ・設定の確かめ・版の記録・記録に文が入らない・流れのカード・replay は断る
 640 推論先：スキーマを渡したときだけ response_format（JSON スキーマ）を送る。ほかの版の送る中身は前と同じ
+641 追補1（q91-v2）：条件はラベルを下げず、印 condition_flag（違う・分からない・なし）で残す。今の機械の条件の確かめも印を「違う」にする。
+    印が違う・分からないの組は記録だけして、選ぶ段にもカードにも渡さない。印の数をラベルごとに数える
 """
 import hashlib
 import json
@@ -167,13 +169,13 @@ def test_t634_quote_check():
 
 def test_t635_decision_table_matches_independent_program():
     import t91_table_check as TC
-    res = TC.check(QS.decide)
+    res = TC.check(QS.decide, QS.condition_flag)
     assert {k: v["n"] for k, v in res.items()} == {"行い": 81, "物など": 27, "関心": 81, "両方": 729}
-    assert all(v["diff"] == 0 for v in res.values())
+    assert all(v["diff"] == 0 and v["flag_diff"] == 0 and v["c_dependent"] == 0 for v in res.values())   # C はラベルに関わらない（追補1）
     assert TC.main() == 0
     Y, N, U = QS.YES, QS.NO, QS.UNK
     assert QS.decide("行い", {"A1": N, "A2": Y, "A3": Y, "C": Y}) == ("partial", None, "A2")
-    assert QS.decide("行い", {"A1": Y, "A2": N, "A3": N, "C": U}) == ("unclear", "条件", "same_kind")
+    assert QS.decide("行い", {"A1": Y, "A2": N, "A3": N, "C": U}) == ("same_kind", None, "A1")           # 前は わからない（条件）
     assert QS.decide("行い", {"A1": N, "A2": U, "A3": N, "C": Y}) == ("unclear", "AI の答え", None)
     assert QS.decide("物など", {"B1": N, "B2": N, "C": N}) == ("irrelevant", None, None)
     assert QS.decide("関心", {"I1": N, "I2": N, "I3": Y, "C": Y}) == ("unclear", "AI の答え", "I3")
@@ -363,15 +365,15 @@ def test_t639_version_v10_records_and_display():
     keys = {v: RT.version_key(RT.load(env={}, version=v), X.SCHEMA_VERSION, X.RELATION_RULE_VERSION) for v in RT.VERSIONS}
     assert keys["explain-v06"].startswith("explain-v06:38512d95") and keys["explain-v07"].startswith("explain-v07:331fa7d5")
     assert keys["explain-v08"].startswith("explain-v08:89bdbfb9") and keys["explain-v09"].startswith("explain-v09:7256a09c")
-    assert keys["p81"].startswith("p81:e042b6f5") and keys["explain-v10"].startswith("explain-v10:cef61a7b")
+    assert keys["p81"].startswith("p81:e042b6f5") and keys["explain-v10"].startswith("explain-v10:985b717b")
     assert RT.DEFAULT_VERSION == "explain-v07" and RT.version_of({}) == "explain-v07"
     cfg = _cfg()
-    assert RT.questions(cfg) == QS.RULES_VERSION == "q91-v1" and RT.cells(cfg) == ("A",) and RT.label_batch(cfg) is None
+    assert RT.questions(cfg) == QS.RULES_VERSION == "q91-v2" and RT.cells(cfg) == ("A",) and RT.label_batch(cfg) is None
     assert cfg["prompts"] == {"label_sha256": Q_SHA, "select_sha256": SEL05_SHA} and RT.guards(cfg) == "g89-v1"
     for v in ("explain-v06", "explain-v07", "explain-v08", "explain-v09", "p81"):
         assert RT.questions(RT.load(env={}, version=v)) is None
     rec = RT.version_record(cfg, "hf_jobs")
-    assert rec["questions"]["rules"] == "q91-v1" and rec["questions"]["schemas_sha256"] == SCHEMAS_SHA
+    assert rec["questions"]["rules"] == "q91-v2" and rec["questions"]["schemas_sha256"] == SCHEMAS_SHA
     assert rec["questions"]["schemas"] == {k: QS.schema_sha256(k) for k in QS.SCHEMAS}
     # 設定が合わなければ読まない
     for bad in ({"cells": "ABC"}, {"questions": "q00"}, {"questions": ""}):
@@ -428,3 +430,80 @@ def test_t640_endpoint_sends_schema_only_when_given():
 
     r, rr = RN._call(Old(), "label", "N_by_O", "文", 10, 0.0, lambda: 0.0)
     assert calls == [1] and rr["error"] is None
+
+
+def _whole(t):
+    return {"sentence": t, "part": t, "start": 0, "end": len(t)}
+
+
+def test_t641_condition_flag_keeps_label_and_holds_pair(monkeypatch):
+    Y, N, U = QS.YES, QS.NO, QS.UNK
+    assert QS.RULES_VERSION == "q91-v2" and "条件" not in QS.REASONS and QS.CONDITION_FLAGS == ("なし", "違う", "分からない")
+    # 印：つながりのあるラベルだけ。C いいえ → 違う・わからない → 分からない・はい／聞かない → なし・機械の条件の確かめ → 違う
+    for lab in QS.FLAG_LINKS:
+        assert [QS.condition_flag(lab, c) for c in (Y, N, U, None)] == ["なし", "違う", "分からない", "なし"]
+        assert QS.condition_flag(lab, Y, clash=True) == QS.condition_flag(lab, None, clash=True) == "違う"
+    for lab in ("unclear", "irrelevant", "excluded", None):
+        assert {QS.condition_flag(lab, c, k) for c in (Y, N, U, None) for k in (False, True)} == {"なし"}
+    # 組の質問 1 回（ask_pair）：架空の求めと相手の文。種類は行い・N3 はい（C を聞く）
+    need = "地域で、古い自転車を直せる人。"
+    offer = "古い自転車を直してきました。"
+
+    def send_with(c, offer_text=offer):
+        def send(call, prompt, name):
+            assert name == "q_pair_act_c"
+            d = {"need_quote": need, "A1_quote": offer_text, "A1": Y, "A2_quote": "", "A2": N, "A3_quote": "", "A3": N, "C": c}
+            return {"text": json.dumps(d, ensure_ascii=False), "finish_reason": "stop"}, {"prompt_tokens": 9, "completion_tokens": 9}
+        return send
+    nd = {"fail": None, "kind_raw": "行い", "kind": "行い", "answers": {"N1": Y, "N2": N, "N3": Y}}
+    for c, want in ((N, "違う"), (U, "分からない"), (Y, "なし")):
+        pr, q = QS.ask_pair(send_with(c), "x", nd, _whole(need), _whole(offer), pr=QS.new_pair(cand="C001"))
+        assert pr["label_model"] == pr["label"] == "same_kind" and pr["reason"] is None          # 下げない
+        assert pr["condition_flag_model"] == pr["condition_flag"] == want and pr["answers"]["C"] == c
+        assert QS.held({"C001": pr}) == ({"C001": QS.HOLD[want]} if want != "なし" else {})
+    # 今の機械の条件の確かめ（表 §7：求めに「地域で」・相手に「オンラインで」）：下げずに確かめの後の印を「違う」
+    far = "オンラインで古い自転車を直してきました。"
+    pr, _ = QS.ask_pair(send_with(Y, far), "x", nd, _whole(need), _whole(far), pr=QS.new_pair(cand="C002"))
+    assert pr["cond_clash"] and pr["label"] == "same_kind" and pr["reason"] is None and pr["machine"] == []
+    assert pr["condition_flag_model"] == "なし" and pr["condition_flag"] == "違う" and QS.held({"C002": pr}) == {"C002": "条件が違う"}
+    # 関門（§1）は前のまま わからない（今の機械の確かめ）に下げ、印は なし
+    pr, _ = QS.ask_pair(send_with(N), "x", nd, _whole(need), _whole(offer), gate=True, pr=QS.new_pair(cand="C003"))
+    assert pr["label"] == "unclear" and pr["reason"] == "今の機械の確かめ" and pr["condition_flag"] == "なし"
+    assert pr["label_model"] == "same_kind" and pr["condition_flag_model"] == "違う"
+    # N3 いいえ：C は聞かない → 印は なし
+    nd3 = {**nd, "answers": {"N1": Y, "N2": N, "N3": N}}
+
+    def send_noc(call, prompt, name):
+        assert name == "q_pair_act" and "C" not in QS.pair_fields("行い", False)
+        d = {"need_quote": need, "A1_quote": offer, "A1": Y, "A2_quote": "", "A2": N, "A3_quote": "", "A3": N}
+        return {"text": json.dumps(d, ensure_ascii=False), "finish_reason": "stop"}, {}
+    pr, _ = QS.ask_pair(send_noc, "x", nd3, _whole(need), _whole(offer), pr=QS.new_pair(cand="C004"))
+    assert pr["with_c"] is False and pr["answers"]["C"] == "機械" and pr["condition_flag"] == "なし" and pr["label"] == "same_kind"
+    # 流れの中：C を聞く組をすべて「C いいえ」にする → 印が違うの組は選ぶ段とカードに渡さない・記録に残す・数える
+    passed, carded = [], []
+    real, real_card = PR.select_prompts, CD.make_card
+
+    def spy(atoms, labels, *a, **k):
+        passed.append(set(labels))
+        return real(atoms, labels, *a, **k)
+
+    def spy_card(w, people, F, META, atoms, labels, *a, **k):
+        carded.append(set(labels))
+        return real_card(w, people, F, META, atoms, labels, *a, **k)
+    monkeypatch.setattr(RN.PR, "select_prompts", spy)
+    monkeypatch.setattr(RN.CD, "make_card", spy_card)
+    ep = FK.FakeQ(lambda i, p, sch: "c_no" if (sch or "").endswith("_c") else None)
+    out, rec = _run("synL", ep)
+    pairs = _pairs(rec)
+    held = {k for k, p in pairs.items() if p["condition_flag"] == "違う"}
+    assert held and all(p["label"] in QS.FLAG_LINKS and p["with_c"] and p["not_passed"] == "条件が違う" for k, p in pairs.items() if k in held)
+    assert passed and not (passed[0] & held)
+    assert all(pairs[k]["condition_flag"] == "なし" for k in passed[0])
+    q = rec["counts"]["questions"]
+    assert q["condition_held"] == {"条件が違う": len(held)}
+    assert sum(c.get("違う", 0) for c in q["condition_flags"].values()) == len(held)
+    assert set(q["condition_flags"]) == set(q["labels"]) and "条件" not in q["reasons"]
+    assert q["directions_ok"] == {"N_by_O": True, "O_by_N": True}
+    assert sum(rec["counts"]["labels"].values()) == sum(1 for p in pairs.values() if p["label"] != "excluded")   # 記録の数には残す
+    assert len(carded) == 2 and all(c == passed[0] for c in carded)        # カード（状態・根拠）にも渡さない
+

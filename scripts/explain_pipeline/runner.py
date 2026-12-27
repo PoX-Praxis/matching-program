@@ -11,7 +11,8 @@
   （選ぶ段も送らない）。区分けに合わないラベルは unclear に下げて数える。答えは C 番号に戻し、v0.3 と同じ形で確かめに渡す
 - 質問の方式（指示書91・questions=True。explain-v10）：ラベルの段の代わりに、向きごとに求めの質問（部品ごと）と組の質問（1 組ずつ）を
   順に送る。答えの形は JSON スキーマで縛る（推論先に schema を渡す）。ラベルは機械の判定表で決め、AI の答えのまま（link）と
-  確かめの後（final）の 2 つを残す。形の失敗が送った回数の 1 割を超えた向きは、選ぶ段も送らない。選ぶ段は v0.5"""
+  確かめの後（final）の 2 つを残す。形の失敗が送った回数の 1 割を超えた向きは、選ぶ段も送らない。選ぶ段は v0.5。
+  条件の印（追補1）が違う・分からないの組は記録だけして、選ぶ段にもカードにも渡さない"""
 import json
 import re
 import threading
@@ -154,9 +155,12 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     def check():
         if questions:                                                      # 判定表で決めたラベル（形の失敗で止めた向きは使わない）
             labels = {k: v for pid in LABEL_IDS if pid not in failed for k, v in qres[pid]["labels"].items()}
+            all_labels = labels
+            hold = {k for pid in LABEL_IDS if pid not in failed for k in QS.held(qres[pid]["pairs"])}
+            labels = {k: v for k, v in labels.items() if k not in hold}     # 追補1 §3：条件の印が違う・分からないの組は渡さない
         else:
             labels = CK.check_labels({pid: out["label"][pid]["text"] for pid in LABEL_IDS}, cands, A)
-        all_labels = labels
+            all_labels = labels
         if guards:                                                         # C4：否定の句だけの組を根拠に数えない
             labels, gcount["c4_labels"] = GD.filter_labels(labels, A, F)
         ssha = select_sha or PR.SELECT_SHA256                              # 版の選ぶ段（explain-v06 は v0.1・p81 は v0.2）
@@ -209,11 +213,14 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
 
 
 def _questions_record(qres, labels, atoms, F, META):
-    """質問の方式の全体の数（指示書91 §6）。補完の目的で渡さなかった same_field（「渡さない理由：目的が補完」）も数え、組の記録に書く。"""
+    """質問の方式の全体の数（指示書91 §6）。補完の目的で渡さなかった same_field（「渡さない理由：目的が補完」）も数え、組の記録に書く。
+    条件の印が違う・分からないで渡さなかった組（追補1 §3）も、組の記録の not_passed に理由を書く（数は summarize の condition_held）。"""
     n = 0
     for pid, _d, x, _y in PR.LABEL_DIRS:
         if pid not in qres:
             continue
+        for cid, why in QS.held(qres[pid]["pairs"]).items():
+            qres[pid]["pairs"][cid]["not_passed"] = why
         kind_of = {a: p["kind"] for p in PR.purposes(atoms, F, META, x) for a in p["side_ids"]}
         for pr in qres[pid]["pairs"].values():
             if pr["label"] == "same_field" and pr["cand"] in labels and kind_of.get(pr["need"]) != "共鳴":

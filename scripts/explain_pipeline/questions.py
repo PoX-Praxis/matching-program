@@ -9,6 +9,9 @@
 - 先に外す（§4-1）：相手の部品が「関心がある」で終わり、求めが関心でない組は、聞かずに関係なし（irrelevant）
 - 写した語句の確かめ（§4-2）：落ちた質問の「はい」だけを「わからない」に下げる。need_quote が落ちたら、その組の「はい」をすべて下げる（C は除く）
 - 判定表（§4-3）：はじめに「はい」になった質問のラベル。ラベルは 2 つ残す：AI の答えのまま（確かめの前）と確かめの後
+- 条件の印（追補1・q91-v2）：条件 C はラベルを下げない。印 condition_flag を付ける（C「いいえ」→ 違う・「わからない」→ 分からない・
+  「はい」と C を聞かないとき → なし。今の機械の条件の確かめ cond_clash が当たれば 違う）。印はつながりのあるラベルのときだけ。
+  印が「違う」「分からない」の組は記録だけして、選ぶ段に渡さず、状態にも数えない（held）
 - 形の失敗（§4-4）：その組だけ「わからない（形の失敗）」。向きの中で形の失敗が送った回数の 1 割を超えたら、その向きを止める
 - 組の質問は、AI の答えのままの種類で選ぶ（確かめで種類が狭まっても、狭まった種類の質問は聞いた中にある）
 
@@ -26,7 +29,7 @@ from . import guards as GD
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FILE = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v0.1.txt")
 SHA256 = "acb05d68bcf5d4056123d4658198219d02bc281fa4a69e35af73fb2403a1b153"   # 指示書91 の質問の文（直さない）
-RULES_VERSION = "q91-v1"          # 語句の確かめ・判定表・形の確かめ・先に外す規則の版（版の鍵に入る）
+RULES_VERSION = "q91-v2"          # 語句の確かめ・判定表・形の確かめ・先に外す・条件の印の規則の版（版の鍵に入る。v2 は追補1）
 
 YES, NO, UNK = "はい", "いいえ", "わからない"
 ANSWERS = (YES, NO, UNK)
@@ -37,9 +40,13 @@ KIND_ASCII = {"行い": "act", "物など": "thing", "関心": "interest", "両�
 NEED_Q = ("N1", "N2", "N3")
 QUOTE_FAILS = ("空", "原文に無い", "見る部分と重ならない", "短すぎる")
 FORM_FAILS = ("error", "length", "json", "missing", "value")    # 推論先の誤り・上限・JSON が読めない・欄の欠け・答えの値が違う
-REASONS = ("AI の答え", "条件", "語句の確かめ", "形の失敗", "求めの種類", "今の機械の確かめ")
+REASONS = ("AI の答え", "語句の確かめ", "形の失敗", "求めの種類", "今の機械の確かめ")   # 「条件」は外した（追補1）
 PASS_LINKS = ("same_kind", "partial", "relational", "same_interest", "same_field")   # 選ぶ段に渡すラベル（§5。same_field は共鳴だけ）
 LINKS = ("same_kind", "partial", "relational", "same_interest", "same_field", "irrelevant", "unclear")
+FLAG_NONE, FLAG_DIFF, FLAG_UNK = "なし", "違う", "分からない"
+CONDITION_FLAGS = (FLAG_NONE, FLAG_DIFF, FLAG_UNK)  # 条件の印（追補1）
+FLAG_LINKS = PASS_LINKS           # 印を付けるラベル（追補1 §2）。ほかのラベルの印は「なし」
+HOLD = {FLAG_DIFF: "条件が違う", FLAG_UNK: "条件は分からない"}   # 印がこれらの組は選ぶ段に渡さない（追補1 §3）。値は渡さない理由
 FORM_FAIL_SHARE = 0.1             # 向きの中で、形の失敗が送った回数のこの割合を超えたら、その向きを止める（§4-4）
 MIN_QUOTE = 2                     # そろえた後の語句の最短の字数（§4-2）
 # 先に外す（§4-1）：相手の部品が「関心がある」で終わる（「関心があります」も同じに見る。「興味がある」は指示書に無いので外さない）
@@ -227,7 +234,7 @@ def machine_kind(atom, META):
 
 
 def decide(kind, ans):
-    """判定表（§4-3 の 1〜4）。ans: {質問: はい・いいえ・わからない}（C を含む。C を聞かないときは機械が「はい」）。
+    """判定表（§4-3 の 1〜3）。ans: {質問: はい・いいえ・わからない}（C があっても見ない。追補1：条件はラベルを下げず、印で残す）。
     返り値: (ラベル, わからないの理由 か None, 細かいこと)。"""
     qs = KIND_Q[kind]
     label, detail = None, None
@@ -252,9 +259,19 @@ def decide(kind, ans):
         return "irrelevant", None, None
     if label == "unclear":                                   # 関心の I3（「好き」「趣味」などとだけ書いている）
         return "unclear", "AI の答え", detail
-    if ans.get("C", YES) != YES:
-        return "unclear", "条件", label
     return label, None, detail
+
+
+def condition_flag(label, c, clash=False):
+    """条件の印（追補1 §2）。label: 判定表のラベル。c: C の答え（聞かないときは None か「はい」）。
+    clash: 今の機械の条件の確かめ（cond_clash）が当たったか。印はつながりのあるラベル（FLAG_LINKS）のときだけ、ほかは「なし」。"""
+    if label not in FLAG_LINKS:
+        return FLAG_NONE
+    if clash or c == NO:
+        return FLAG_DIFF
+    if c == UNK:
+        return FLAG_UNK
+    return FLAG_NONE
 
 
 # ── 1 つの向き ────────────────────────────────────────────────────────────────────
@@ -267,6 +284,107 @@ def need_atoms(atoms, x, F):
     return keep, drop
 
 
+def ask_need(send, call, u, mk):
+    """求めの質問を 1 回（§2）。u: 一文と見る部分（unit の形）。mk: 機械で決めた種類（machine_kind）か None。
+    返り値: (求めの記録, 写した語句 か None)。記録の kind_raw は AI の答えのままの種類、kind は確かめの後の種類（形の失敗なら None）。"""
+    fields = need_fields(bool(mk))
+    name = schema_name("need", n3_only=bool(mk))
+    r, rr = send(call, need_prompt(u["sentence"], u["part"], bool(mk)), name)
+    why, ans = read(r, fields)
+    nd = {"call": call, "machine_kind": mk, "schema": name, "fail": why, "answers": {}, "demoted": {},
+          "n3_quote_fail": None, "kind_raw": None, "kind": None, **_tokens(rr)}
+    if why:
+        return nd, None
+    nd["answers"] = {q: ans[q] for q in NEED_Q if q in ans}
+    if not mk:
+        for q in ("N1", "N2"):                         # N1・N2 は相手の語句と同じに確かめる（見る部分と重なる）
+            if ans[q] == YES:
+                f = check_quote(ans[f"{q}_quote"], u)
+                if f:
+                    nd["demoted"][q] = f
+    nd["n3_quote_fail"] = check_quote(ans["N3_quote"], u)   # N3 は確かめずに記録だけ
+    chk = {q: (UNK if q in nd["demoted"] else v) for q, v in nd["answers"].items()}
+    nd["kind_raw"] = mk or kind_from(ans["N1"], ans["N2"])
+    nd["kind"] = mk or kind_from(chk["N1"], chk["N2"])
+    return nd, {q: ans[f"{q}_quote"] for q in NEED_Q if f"{q}_quote" in ans}
+
+
+def new_pair(**kw):
+    """組の記録の空の形。"""
+    return {**kw, "asked": False, "call": None, "kind_raw": None, "kind": None, "with_c": None, "fail": None, "answers": {}, "demoted": {},
+            "need_quote_fail": None, "label_model": None, "label": None, "reason_model": None, "reason": None,
+            "detail_model": None, "detail": None, "machine": [], "cond_clash": False,
+            "condition_flag_model": FLAG_NONE, "condition_flag": FLAG_NONE,
+            "prompt_tokens": 0, "completion_tokens": 0, "seconds": None}
+
+
+def ask_pair(send, call, nd, nu, ou, gate=False, pr=None):
+    """組の質問を 1 回（§3・§4）。先に外す・語句の確かめ・判定表・今の機械の確かめ・条件の印（追補1）を含む。
+    nd: 求めの記録（ask_need）。nu・ou: 求め・相手の一文と見る部分（unit の形）。先に外す・条件の確かめは見る部分（part）で見る。
+    gate: 関門（§1）が相手の部品の引用に当たるか（当たれば、確かめの後のラベルを わからない に下げる）。
+    pr: 組の記録（new_pair）。返り値: (組の記録, 写した語句 か None)。聞かない組では send を呼ばない。"""
+    pr = pr if pr is not None else new_pair()
+    pr["kind_raw"], pr["kind"] = nd["kind_raw"], nd["kind"]
+
+    def both(label, reason, detail=None, label_c=None, reason_c=None):
+        pr.update(label_model=label, reason_model=reason, detail_model=detail,
+                  label=label_c or label, reason=reason_c if label_c else reason, detail=detail)
+
+    if nd["fail"]:
+        both("unclear", "形の失敗")
+        return pr, None
+    if nd["kind_raw"] == KIND_UNKNOWN:
+        both("unclear", "求めの種類")
+        return pr, None
+    if nd["kind_raw"] != "関心" and OFFER_INTEREST_END.search(ou["part"]):   # 先に外す（§4-1）：聞かない
+        if nd["kind"] == KIND_UNKNOWN:
+            both("irrelevant", None, "先に外す（関心がある）", "unclear", "語句の確かめ")
+        else:
+            both("irrelevant", None, "先に外す（関心がある）")
+        return pr, None
+    kind = nd["kind_raw"]
+    with_c = nd["answers"].get("N3") in (YES, UNK)
+    fields = pair_fields(kind, with_c)
+    name = schema_name("pair", kind, with_c=with_c)
+    r, rr = send(call, pair_prompt(nu["sentence"], nu["part"], ou["sentence"], ou["part"], kind, with_c), name)
+    why, ans = read(r, fields)
+    pr.update(asked=True, call=call, with_c=with_c, fail=why, schema=name, **_tokens(rr))
+    if why:
+        both("unclear", "形の失敗")
+        return pr, None
+    raw = {q: ans[q] for q in KIND_Q[kind]}
+    c = ans["C"] if with_c else None                          # C を聞かないときは印が「なし」（追補1。前は機械が「はい」）
+    pr["answers"] = {**raw, "C": c if with_c else "機械"}
+    lm, rm, dm = decide(kind, raw)
+    pr.update(label_model=lm, reason_model=rm, detail_model=dm, condition_flag_model=condition_flag(lm, c))
+    # 確かめの後：語句の確かめ（§4-2）→ 判定表 → 今の機械の確かめ（§4-3 の 5）→ 条件の印（追補1）
+    pr["need_quote_fail"] = check_quote(ans["need_quote"], nu, overlap=False)
+    for q in KIND_Q[kind]:
+        if raw[q] == YES:
+            f = check_quote(ans[f"{q}_quote"], ou)
+            if f or pr["need_quote_fail"]:
+                pr["demoted"][q] = f or "need_quote"
+    if nd["kind"] == KIND_UNKNOWN:
+        pr.update(label="unclear", reason="語句の確かめ", detail="求めの種類")
+    else:
+        chk = {q: (UNK if q in pr["demoted"] else v) for q, v in raw.items()}
+        lc, rc, dc = decide(nd["kind"], chk)
+        if lc == "unclear" and rc == "AI の答え" and any(q in pr["demoted"] for q in KIND_Q[nd["kind"]]):
+            rc = "語句の確かめ"
+        if lc not in ("unclear", "irrelevant"):
+            if gate:
+                pr["machine"].append("関門（§1）が力の側の引用に当たる")
+                lc, rc, dc = "unclear", "今の機械の確かめ", lc
+            pr["cond_clash"] = bool(CK.cond_clash(nu["part"], ou["part"]))   # 追補1：下げずに印を「違う」にする
+        pr.update(label=lc, reason=rc, detail=dc, condition_flag=condition_flag(lc, c, pr["cond_clash"]))
+    return pr, {k: ans[k] for k in fields if k.endswith("_quote")}
+
+
+def held(pairs):
+    """選ぶ段に渡さない組（追補1 §3）：確かめの後の印が「違う」「分からない」。返り値: {候補の番号: 渡さない理由}。"""
+    return {pr["cand"]: HOLD[pr["condition_flag"]] for pr in pairs.values() if pr["condition_flag"] in HOLD}
+
+
 def ask_direction(send, pid, x, order, cands, atoms, F, META):
     """1 つの向き（x の求め × 相手）。send(呼び出しの番号, プロンプト, スキーマの名前) → (答え, 記録の 1 行)。
     order: この向きの候補の番号の並び（C001…）。返り値: {"labels", "needs", "pairs", "counts", "texts"}。
@@ -275,110 +393,39 @@ def ask_direction(send, pid, x, order, cands, atoms, F, META):
     keep, drop = need_atoms(atoms, x, F)
     dropped = {a["id"] for a in drop}
     needs, pairs, texts, labels = {}, {}, {"needs": {}, "pairs": {}}, {}
-    sent, fails = 0, {k: 0 for k in FORM_FAILS}
     for n, a in enumerate(keep, 1):
-        u = unit(a, F)
-        mk = machine_kind(a, META)
-        cid = f"{pid}.n{n:02d}"
-        fields = need_fields(bool(mk))
-        name = schema_name("need", n3_only=bool(mk))
-        r, rr = send(cid, need_prompt(u["sentence"], u["part"], bool(mk)), name)
-        sent += 1
-        why, ans = read(r, fields)
-        nd = {"call": cid, "atom": a["id"], "machine_kind": mk, "schema": name, "fail": why, "answers": {}, "demoted": {},
-              "n3_quote_fail": None, "kind_raw": None, "kind": None, **_tokens(rr)}
-        if why:
-            fails[why] += 1
-        else:
-            nd["answers"] = {q: ans[q] for q in NEED_Q if q in ans}
-            if not mk:
-                for q in ("N1", "N2"):                         # N1・N2 は相手の語句と同じに確かめる（見る部分と重なる）
-                    if ans[q] == YES:
-                        f = check_quote(ans[f"{q}_quote"], u)
-                        if f:
-                            nd["demoted"][q] = f
-            nd["n3_quote_fail"] = check_quote(ans["N3_quote"], u)   # N3 は確かめずに記録だけ
-            chk = {q: (UNK if q in nd["demoted"] else v) for q, v in nd["answers"].items()}
-            nd["kind_raw"] = mk or kind_from(ans["N1"], ans["N2"])
-            nd["kind"] = mk or kind_from(chk["N1"], chk["N2"])
-            texts["needs"][cid] = {q: ans[f"{q}_quote"] for q in NEED_Q if f"{q}_quote" in ans}
-        needs[a["id"]] = nd
+        nd, q = ask_need(send, f"{pid}.n{n:02d}", unit(a, F), machine_kind(a, META))
+        needs[a["id"]] = {"call": nd["call"], "atom": a["id"], **nd}
+        if q is not None:
+            texts["needs"][nd["call"]] = q
     for cid in order:
         c = cands[cid]
         L, R = A[c["left"]], A[c["right"]]
-        pr = {"cand": cid, "need": L["id"], "offer": R["id"], "asked": False, "call": None, "kind_raw": None, "kind": None,
-              "with_c": None, "fail": None, "answers": {}, "demoted": {}, "need_quote_fail": None,
-              "label_model": None, "label": None, "reason_model": None, "reason": None, "detail_model": None, "detail": None,
-              "machine": [], "prompt_tokens": 0, "completion_tokens": 0, "seconds": None}
+        pr = new_pair(cand=cid, need=L["id"], offer=R["id"])
         if L["id"] in dropped:                                 # 否定の句だけの求め（C4 と同じ）：候補に数えない
             pr.update(label_model="excluded", label="excluded", reason="否定の句だけ")
             pairs[cid] = pr
             continue
-        nd = needs[L["id"]]
-        pr["kind_raw"], pr["kind"] = nd["kind_raw"], nd["kind"]
-
-        def both(label, reason, detail=None, label_c=None, reason_c=None):
-            pr.update(label_model=label, reason_model=reason, detail_model=detail,
-                      label=label_c or label, reason=reason_c if label_c else reason, detail=detail)
-
-        if nd["fail"]:
-            both("unclear", "形の失敗")
-        elif nd["kind_raw"] == KIND_UNKNOWN:
-            both("unclear", "求めの種類")
-        elif nd["kind_raw"] != "関心" and OFFER_INTEREST_END.search(R["text"]):   # 先に外す（§4-1）：聞かない
-            if nd["kind"] == KIND_UNKNOWN:
-                both("irrelevant", None, "先に外す（関心がある）", "unclear", "語句の確かめ")
-            else:
-                both("irrelevant", None, "先に外す（関心がある）")
-        else:
-            kind = nd["kind_raw"]
-            with_c = nd["answers"].get("N3") in (YES, UNK)
-            nu, ou = unit(L, F), unit(R, F)
-            fields = pair_fields(kind, with_c)
-            name = schema_name("pair", kind, with_c=with_c)
-            r, rr = send(f"{pid}.{cid}", pair_prompt(nu["sentence"], nu["part"], ou["sentence"], ou["part"], kind, with_c), name)
-            sent += 1
-            why, ans = read(r, fields)
-            pr.update(asked=True, call=f"{pid}.{cid}", with_c=with_c, fail=why, schema=name, **_tokens(rr))
-            if why:
-                fails[why] += 1
-                both("unclear", "形の失敗")
-            else:
-                raw = {q: ans[q] for q in KIND_Q[kind]}
-                raw["C"] = ans["C"] if with_c else YES               # C を聞かないときは機械が「はい」（§3-2）
-                pr["answers"] = {**raw, **({} if with_c else {"C": "機械"})}
-                texts["pairs"][f"{pid}.{cid}"] = {k: ans[k] for k in fields if k.endswith("_quote")}
-                lm, rm, dm = decide(kind, raw)
-                pr.update(label_model=lm, reason_model=rm, detail_model=dm)
-                # 確かめの後：語句の確かめ（§4-2）→ 判定表 → 今の機械の確かめ（§4-3 の 5）
-                pr["need_quote_fail"] = check_quote(ans["need_quote"], nu, overlap=False)
-                for q in KIND_Q[kind]:
-                    if raw[q] == YES:
-                        f = check_quote(ans[f"{q}_quote"], ou)
-                        if f or pr["need_quote_fail"]:
-                            pr["demoted"][q] = f or "need_quote"
-                if nd["kind"] == KIND_UNKNOWN:
-                    pr.update(label="unclear", reason="語句の確かめ", detail="求めの種類")
-                else:
-                    chk = {q: (UNK if q in pr["demoted"] else v) for q, v in raw.items()}
-                    lc, rc, dc = decide(nd["kind"], chk)
-                    if lc == "unclear" and rc == "AI の答え" and any(q in pr["demoted"] for q in KIND_Q[nd["kind"]]):
-                        rc = "語句の確かめ"
-                    if lc not in ("unclear", "irrelevant"):
-                        if R["kind"] in ("力", "関心") and R["exclude"]:
-                            pr["machine"].append("関門（§1）が力の側の引用に当たる")
-                        if CK.cond_clash(L["text"], R["text"]):
-                            pr["machine"].append("条件（§7）が違う")
-                        if pr["machine"]:
-                            lc, rc, dc = "unclear", "今の機械の確かめ", lc
-                    pr.update(label=lc, reason=rc, detail=dc)
+        pr, q = ask_pair(send, f"{pid}.{cid}", needs[L["id"]], unit(L, F), unit(R, F),
+                         gate=bool(R["kind"] in ("力", "関心") and R["exclude"]), pr=pr)
+        if q is not None:
+            texts["pairs"][pr["call"]] = q
         pairs[cid] = pr
         labels[cid] = {"cand": c, "link": pr["label_model"], "final": pr["label"],
                        "why": [pr["reason"]] if pr["reason"] else [], "lab": {}}
+    return {"labels": labels, "needs": needs, "pairs": pairs, "texts": texts, "counts": direction_counts(needs, pairs, len(drop))}
+
+
+def direction_counts(needs, pairs, negation_only=0):
+    """向きの数：送った回数・形の失敗（理由ごと）・止めるか（§4-4：形の失敗が送った回数の 1 割を超えたら止める）。"""
+    fails = {k: 0 for k in FORM_FAILS}
+    sent = len(needs) + sum(1 for pr in pairs.values() if pr["asked"])
+    for r in list(needs.values()) + [pr for pr in pairs.values() if pr["asked"]]:
+        if r["fail"]:
+            fails[r["fail"]] += 1
     nfail = sum(fails.values())
     ok = not (sent and nfail > FORM_FAIL_SHARE * sent)
-    return {"labels": labels, "needs": needs, "pairs": pairs, "texts": texts,
-            "counts": {"ok": ok, "sent": sent, "form_fail": nfail, "form_fail_by": fails, "negation_only": len(drop)}}
+    return {"ok": ok, "sent": sent, "form_fail": nfail, "form_fail_by": fails, "negation_only": negation_only}
 
 
 def _tokens(rr):
@@ -398,7 +445,8 @@ def summarize(res_by_dir, passed_field):
            "reasons_model": Counter(), "reasons": Counter(), "need_kinds_raw": Counter(), "need_kinds": Counter(),
            "machine_kinds": Counter(), "yes": 0, "yes_demoted": 0, "need_yes": 0, "need_yes_demoted": 0,
            "quote_fails": Counter(), "need_quote_fails": Counter(), "n3_quote_fails": Counter(), "form_fail_by": Counter(),
-           "not_asked": Counter(), "same_field_not_passed": passed_field, "directions_ok": {}}
+           "not_asked": Counter(), "same_field_not_passed": passed_field, "directions_ok": {},
+           "condition_flags_model": {}, "condition_flags": {}, "condition_held": Counter(), "cond_clash": 0}
     for pid, res in res_by_dir.items():
         out["directions_ok"][pid] = res["counts"]["ok"]
         out["form_fail_by"].update({k: v for k, v in res["counts"]["form_fail_by"].items() if v})
@@ -425,6 +473,12 @@ def summarize(res_by_dir, passed_field):
                 out["reasons_model"][pr["reason_model"]] += 1
             if pr["reason"]:
                 out["reasons"][pr["reason"]] += 1
+            for key, lab in (("condition_flags_model", pr["label_model"]), ("condition_flags", pr["label"])):   # 印の数をラベルごとに（追補1 §2）
+                f = pr["condition_flag_model" if key == "condition_flags_model" else "condition_flag"]
+                out[key].setdefault(lab, Counter())[f] += 1
+            if pr["condition_flag"] in HOLD:
+                out["condition_held"][HOLD[pr["condition_flag"]]] += 1
+            out["cond_clash"] += int(bool(pr.get("cond_clash")))
             if not pr["asked"]:
                 out["not_asked"][pr["reason"] or pr["detail_model"] or "?"] += 1
                 continue
@@ -443,4 +497,6 @@ def summarize(res_by_dir, passed_field):
     out["calls"]["total"] = out["calls"]["need"] + out["calls"]["pair"]
     yes_all = out["yes"] + out["need_yes"]
     out["yes_demoted_share"] = round((out["yes_demoted"] + out["need_yes_demoted"]) / yes_all, 4) if yes_all else None
+    for key in ("condition_flags_model", "condition_flags"):
+        out[key] = {lab: dict(sorted(c.items())) for lab, c in sorted(out[key].items(), key=lambda kv: str(kv[0]))}
     return {k: (dict(sorted(v.items())) if isinstance(v, Counter) else v) for k, v in out.items()}

@@ -29,7 +29,8 @@ VERSIONS = {"explain-v06": os.path.join(_ROOT, "config", "explain_v06.toml"), "p
             "explain-v12": os.path.join(_ROOT, "config", "explain_v12.toml"),           # 指示書95（質問 v0.3・規則 q95-v1。既定ではない）
             "explain-v13": os.path.join(_ROOT, "config", "explain_v13.toml"),           # 指示書96（質問 v0.3・規則 q95-v2＝R なし。既定ではない）
             "explain-v14": os.path.join(_ROOT, "config", "explain_v14.toml"),           # 指示書97（質問 v0.3・規則 q95-v3＝M5・M6・渡す言葉。既定ではない）
-            "explain-v15": os.path.join(_ROOT, "config", "explain_v15.toml")}           # 指示書99（段4 は v14 のまま・文を書く段 w99-v1。既定ではない）
+            "explain-v15": os.path.join(_ROOT, "config", "explain_v15.toml"),          # 指示書99（段4 は v14 のまま・文を書く段 w99-v1。既定ではない）
+            "explain-v16": os.path.join(_ROOT, "config", "explain_v16.toml")}           # 指示書100（v15 ＋ 書く段 w100-v1・表示 d100-v1。既定ではない）
 EFFORTS = ("low", "medium", "high")                                     # reasoning_effort の値
 PLACEMENT_ENV = {"n_gpu_layers": "POX_EXPLAIN_N_GPU_LAYERS", "n_cpu_moe": "POX_EXPLAIN_N_CPU_MOE"}
 CELLS_ENV = "EXPLAIN_CELLS"
@@ -91,6 +92,7 @@ def load(path=None, env=None, version=None):
     label_batch(cfg)                                                    # ラベルのプロンプトと小分けの設定が合うか（合わなければ ValueError）
     questions(cfg)                                                      # 質問の方式の設定が合うか（指示書91。合わなければ ValueError）
     write(cfg)                                                          # 文を書く段の設定が合うか（指示書99。合わなければ ValueError）
+    display(cfg)                                                        # 表示の規則（指示書100。合わなければ ValueError）
     cfg["_path_sha256"] = file_sha256(path)
     return cfg
 
@@ -147,12 +149,26 @@ def write(cfg):
         raise ValueError("選ぶ段のプロンプトと文を書く段の設定が合わない")
     if v:
         from . import write as WR
-        if v != WR.WRITE_VERSION:
+        if v not in WR.WRITE_VERSIONS:                                 # w99-v1（explain-v15）・w100-v1（explain-v16・指示書100）
             raise ValueError("知らない文を書く段の規則の版")
     if v and not (str(cfg["pipeline"].get("questions") or "").strip()):
         raise ValueError("文を書く段は質問の方式のときだけ")
     if cfg["pipeline"].get("write_max_tokens") is not None and not v:
         raise ValueError("文を書く段の上限は、文を書く段のときだけ")
+    return v
+
+
+DISPLAYS = ("d100-v1",)
+
+
+def display(cfg):
+    """表示の規則（指示書100 §1-2・`[pipeline] display`）。無ければ None（表示は前のまま・鍵も前と同じ）。
+    d100-v1 は文を書く段の版（w100-v1）と一緒のときだけ（explain-v16）。合わなければ ValueError。"""
+    v = str(cfg["pipeline"].get("display") or "").strip() or None
+    if v and v not in DISPLAYS:
+        raise ValueError("知らない表示の規則の版")
+    if v and write(cfg) != "w100-v1":
+        raise ValueError("表示の規則 d100-v1 は、文を書く段の規則 w100-v1 と一緒のときだけ")
     return v
 
 
@@ -210,6 +226,8 @@ def _strip_part(cfg):
     if write(cfg):                                                     # 文を書く段（指示書99）：規則の版・答えの形・上限。無い版の鍵は前と同じ
         from . import write as WR
         out["write"] = [write(cfg), WR.SCHEMA_SHA256, write_max_tokens(cfg)]
+    if display(cfg):                                                   # 表示の規則（指示書100）。無い版の鍵は前と同じ
+        out["display"] = display(cfg)
     return out
 
 
@@ -311,6 +329,7 @@ def version_record(cfg, backend, gpu=None, code_commit=None, extra=None):
            **({"label_batch": label_batch(cfg)} if label_batch(cfg) else {}),
            **({"questions": _questions_record(cfg)} if questions(cfg) else {}),
            **({"write": _write_record(cfg)} if write(cfg) else {}),
+           **({"display": display(cfg)} if display(cfg) else {}),
            "backend": backend, "config_sha256": cfg.get("_path_sha256"),
            "code_commit": code_commit, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     rec.update(extra or {})

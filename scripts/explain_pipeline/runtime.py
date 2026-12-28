@@ -27,7 +27,8 @@ VERSIONS = {"explain-v06": os.path.join(_ROOT, "config", "explain_v06.toml"), "p
             "explain-v11": os.path.join(_ROOT, "config", "explain_v11.toml"),           # 指示書92（質問 v0.2。既定ではない）
             "explain-v11-low": os.path.join(_ROOT, "config", "explain_v11_low.toml"),   # 指示書92（質問 v0.2・質問の段だけ low。既定ではない）
             "explain-v12": os.path.join(_ROOT, "config", "explain_v12.toml"),           # 指示書95（質問 v0.3・規則 q95-v1。既定ではない）
-            "explain-v13": os.path.join(_ROOT, "config", "explain_v13.toml")}           # 指示書96（質問 v0.3・規則 q95-v2＝R なし。既定ではない）
+            "explain-v13": os.path.join(_ROOT, "config", "explain_v13.toml"),           # 指示書96（質問 v0.3・規則 q95-v2＝R なし。既定ではない）
+            "explain-v14": os.path.join(_ROOT, "config", "explain_v14.toml")}           # 指示書97（質問 v0.3・規則 q95-v3＝M5・M6・渡す言葉。既定ではない）
 EFFORTS = ("low", "medium", "high")                                     # reasoning_effort の値
 PLACEMENT_ENV = {"n_gpu_layers": "POX_EXPLAIN_N_GPU_LAYERS", "n_cpu_moe": "POX_EXPLAIN_N_CPU_MOE"}
 CELLS_ENV = "EXPLAIN_CELLS"
@@ -116,8 +117,8 @@ def questions(cfg):
         from . import questions as QS
         if v not in QS.RULES:
             raise ValueError("知らない質問の方式の規則の版")
-        if v not in QS.ALLOWED[cfg["prompts"]["label_sha256"]]:          # 質問のファイルに使える規則の版（指示書95・96）
-            raise ValueError("質問のプロンプトと規則の版が合わない（q95-v1・q95-v2 は質問 v0.3・q91-v2 は v0.1／v0.2）")
+        if v not in QS.ALLOWED[cfg["prompts"]["label_sha256"]]:          # 質問のファイルに使える規則の版（指示書95・96・97）
+            raise ValueError("質問のプロンプトと規則の版が合わない（q95-v1・q95-v2・q95-v3 は質問 v0.3・q91-v2 は v0.1／v0.2）")
         if cfg["pipeline"]["cells"] != "A":
             raise ValueError("質問の方式は候補 A だけ")
         if not PR.is_select_v05(cfg["prompts"]["select_sha256"]):

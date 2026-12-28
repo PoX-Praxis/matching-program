@@ -233,7 +233,7 @@ def _line(name):
     return f"言い過ぎ {S['of']['overclaim']} 組のうち {L['overclaim_max']} 組まで・見つける力 {S['of']['find']} 組のうち {L['find_min']} 組から"
 
 
-def show(out, say=say):
+def show(out, say=say, instr="指示書96 §3"):
     name, b = out["set"], out["brief"]
     ids = T96.SETS[name]["ids"]
     say(f"組 {name}・状態 {b['state']}・組 {b['pairs_done']}/{b['pairs']}・呼び出し {b['calls']}・規則 {out['rules_version']}")
@@ -244,7 +244,7 @@ def show(out, say=say):
     say(f"| 見つける力 | {r['find']}/{r['find_of']} | {n['find']}/{n['find_of']} | {c['find']}/{c['find_of']} |")
     say(f"| 札まで合った | {r['exact']}/{r['exact_of']} | {n['exact']}/{n['exact_of']} | {c['exact']}/{c['exact_of']} |")
     say(f"| 「一部・補う」を「同じ」 | {r['strengthened']} | {n['strengthened']} | {c['strengthened']} |")
-    say(f"線（指示書96 §3）：{_line(name)}")
+    say(f"線（{instr}）：{_line(name)}")
     say(f"結果：{out['result']}（{json.dumps(out['checks'], ensure_ascii=False)}）")
     say(f"次：{out['next']}")
     o = r["overclaim_by_gold"]

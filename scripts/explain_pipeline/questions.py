@@ -32,7 +32,16 @@ q95-v1 のときだけ、組の質問の答えを読んだ後・判定表の前�
 指示書96（規則の版 q95-v2・explain-v13）：q95-v1 から聞き直しの質問 R を外しただけ（M1〜M4・判定表の直しは同じ）。質問のファイルは v0.3 のまま
 （節 PAIR R・R・EX R は使わない）。一つの質問のファイルに規則の版が 2 つあるので、版の設定の規則の版（rules）を渡す（ALLOWED で確かめる）。
 渡さなければ、前のとおり質問のファイルで決まる（rules_of：v0.3 → q95-v1）。q95-v2 の組の記録は、決まりを入れない札・変えた答え・判定表の直しを足し、
-R の欄（label_model_pre_r・label_pre_r・r）は足さない。q91-v2・q95-v1 の記録・数は前と一字同じ"""
+R の欄（label_model_pre_r・label_pre_r・r）は足さない。q91-v2・q95-v1 の記録・数は前と一字同じ
+
+指示書97（規則の版 q95-v3・explain-v14）：q95-v2 に機械の決まりを 2 つ足し、判定表の直しを 1 つ直す。質問のファイル・送る中身は v0.3 のまま（一字も変えない）
+- M5（machine_rules97）：求めが関心で、見る部分に「好き」「趣味」「得意」「詳し」「くわし」があり「関心」「興味」が無いとき、I1・I2 を「いいえ」にする。
+  AI が I1・I2・I3 のどれかを「はい」としていたら I3 を「はい」にする（札は わからない）。どれも「はい」でなければ I3 は変えない
+- M6（machine_rules97）：見る部分に広すぎる語（BROAD_WORDS）があるとき、A1・A2・B1・B2・I2 の「はい」を「わからない」にする（A3・I1 はそのまま）
+- 判定表の直し（decide97）：求めが行いで A3 が「はい」のとき 補う にするのは、見る部分に渡す言葉（GIVE_WORDS）があるときだけ。
+  渡す言葉が無ければ q91-v2 の判定表（A1・A2 が「はい」でなければ、どちらでも 補う）
+- 当てる順：M1〜M4 → M5 → M6 → 判定表。語の一覧は指示書97 §1 の文に書いたものだけ。組の記録に、見る部分に渡す言葉があるか（give）を足す。
+  q91-v2・q95-v1・q95-v2 の記録・数は前と一字同じ"""
 import hashlib
 import json
 import os
@@ -55,17 +64,24 @@ NEED_EXAMPLES = "EX 求め"         # 求めの例の節（v0.2・v0.3。N1〜N3
 RULES_VERSION = "q91-v2"          # 語句の確かめ・判定表・形の確かめ・先に外す・条件の印の規則の版（版の鍵に入る。v2 は追補1）
 RULES_V95 = "q95-v1"              # 指示書95：q91-v2 ＋ 機械の決まり M1〜M4・判定表の直し・聞き直しの質問 R
 RULES_V96 = "q95-v2"              # 指示書96：q95-v1 から聞き直しの質問 R を外しただけ（M1〜M4・判定表の直しは同じ）
+RULES_V97 = "q95-v3"              # 指示書97：q95-v2 ＋ M5・M6、判定表の直しは渡す言葉があるときだけ
 RULES_OF = {SHA256: RULES_VERSION, SHA256_V02: RULES_VERSION, SHA256_V03: RULES_V95}   # 質問のファイル → 規則の版（渡さないとき）
-ALLOWED = {SHA256: (RULES_VERSION,), SHA256_V02: (RULES_VERSION,), SHA256_V03: (RULES_V95, RULES_V96)}   # 質問のファイルに使える規則の版
-RULES = (RULES_VERSION, RULES_V95, RULES_V96)
-MACHINE_RULES = (RULES_V95, RULES_V96)   # 機械の決まり M1〜M4・判定表の直しを当てる規則の版
+ALLOWED = {SHA256: (RULES_VERSION,), SHA256_V02: (RULES_VERSION,), SHA256_V03: (RULES_V95, RULES_V96, RULES_V97)}   # 質問のファイルに使える規則の版
+RULES = (RULES_VERSION, RULES_V95, RULES_V96, RULES_V97)
+MACHINE_RULES = (RULES_V95, RULES_V96, RULES_V97)   # 機械の決まり M1〜M4・判定表の直しを当てる規則の版
 R_RULES = (RULES_V95,)                  # 聞き直しの質問 R を聞く規則の版
+V97_RULES = (RULES_V97,)                # M5・M6・渡す言葉の判定表を当てる規則の版（指示書97）
 # 機械の決まり（指示書95 §2）。語の一覧は指示書の文に書いたものだけ（練習用に合わせて増やさない）
 INTEREST_WORDS = ("関心", "興味")                               # M1・M2
 LIKE_WORDS = ("好き", "趣味", "得意", "詳し", "くわし")          # M2・M3
 INTRO_END = re.compile(r"紹介(?:できる|できます|する|します)[。．.！!]?$")   # M4：見る部分がこれで終わる
 INTRO_NEED = ("紹介", "つなぐ", "つなげる")                       # M4：求めにこれがあれば当てない
 INTRO_Q = ("A1", "A2", "B1", "B2")                               # M4 で「いいえ」にする質問（A3 はそのまま）
+# 指示書97 §1。語の一覧は指示書の文に書いたものだけ（増やさない）。M5 の「好き」などは LIKE_WORDS と同じ 5 語
+BROAD_WORDS = ("関わ", "かかわ", "携わ", "たずさわ", "あれこれ", "いろいろ", "色々", "ひととおり", "一通り", "何かと")   # M6
+BROAD_Q = ("A1", "A2", "B1", "B2", "I2")                          # M6 で「はい」を「わからない」にする質問（A3・I1 はそのまま）
+M5_Q = ("I1", "I2")                                              # M5 で「いいえ」にする質問
+GIVE_WORDS = ("貸", "使って", "使え", "使わせ", "開けら", "開放", "渡せ", "渡し", "出せ", "譲", "分けて", "分けら", "許可", "許し")   # 判定表の直し
 R_FIELDS = ["R_quote", "R"]                                      # 聞き直しの質問 R の答えの形（指示書95 §4）
 R_SCHEMA = "q_r"
 R_LABEL = {"いいえ": "same_kind", "はい": "partial", "わからない": "partial"}   # R の答え → 札（形の失敗も一部）
@@ -346,11 +362,8 @@ def decide95(kind, ans):
     return decide(kind, ans)
 
 
-def machine_rules(kind, raw, need_part, offer_part, offer_interest):
-    """機械の決まり M1〜M4（指示書95 §2・q95-v1）。AI の答えを読んだ後、判定表の前に当てる。答えを「いいえ」にするだけ。
-    kind: 聞いた種類（AI の答えのままの種類）。raw: {質問: 答え}。need_part・offer_part: 求め・相手の見る部分。
-    offer_interest: 相手の部品が関心の欄か（r3 は offer_field、本番は部品の種類。AI には送らない）。
-    返り値: (決まりの後の答え, {質問: {"ai", "to", "rules"}}＝変えた質問だけ)。"""
+def _m14(kind, raw, need_part, offer_part, offer_interest):
+    """M1〜M4 が当たる質問（指示書95 §2）。返り値: {質問: [決まり]}（「いいえ」にする質問。聞いた質問だけ）。"""
     part, need = norm(offer_part), norm(need_part)
     has_interest = any(w in part for w in INTEREST_WORDS)
     has_like = any(w in part for w in LIKE_WORDS)
@@ -369,12 +382,59 @@ def machine_rules(kind, raw, need_part, offer_part, offer_interest):
     if INTRO_END.search(part) and not any(w in need for w in INTRO_NEED):   # M4
         for q in INTRO_Q:
             no(q, "M4")
+    return hits
+
+
+def machine_rules(kind, raw, need_part, offer_part, offer_interest):
+    """機械の決まり M1〜M4（指示書95 §2・q95-v1・q95-v2）。AI の答えを読んだ後、判定表の前に当てる。答えを「いいえ」にするだけ。
+    kind: 聞いた種類（AI の答えのままの種類）。raw: {質問: 答え}。need_part・offer_part: 求め・相手の見る部分。
+    offer_interest: 相手の部品が関心の欄か（r3 は offer_field、本番は部品の種類。AI には送らない）。
+    返り値: (決まりの後の答え, {質問: {"ai", "to", "rules"}}＝変えた質問だけ)。"""
+    hits = _m14(kind, raw, need_part, offer_part, offer_interest)
     out, changed = dict(raw), {}
     for q, rules in hits.items():
         if raw[q] != NO:
             changed[q] = {"ai": raw[q], "to": NO, "rules": rules}
             out[q] = NO
     return out, changed
+
+
+def machine_rules97(kind, raw, need_part, offer_part, offer_interest):
+    """機械の決まり q95-v3（指示書97 §1）：M1〜M4 → M5 → M6 の順に当てる（引数と返り値は machine_rules と同じ形）。
+    M5：求めが関心で、見る部分に「好き」などがあり「関心」「興味」が無いとき、I1・I2 を「いいえ」。AI が I1・I2・I3 のどれかを「はい」と
+    していたら I3 を「はい」（どれも「はい」でなければ I3 は変えない）。M6：見る部分に広すぎる語があるとき、A1・A2・B1・B2・I2 の「はい」を「わからない」。
+    変えた質問の rules には、その質問に当たった決まりを当てた順に並べる（答えが変わらなかった質問は残さない）。"""
+    part = norm(offer_part)
+    out, hit = dict(raw), {}
+    for q, rules in _m14(kind, raw, need_part, offer_part, offer_interest).items():   # M1〜M4（q95-v2 と同じ）
+        out[q] = NO
+        hit[q] = list(rules)
+    if kind == "関心" and any(w in part for w in LIKE_WORDS) and not any(w in part for w in INTEREST_WORDS):   # M5
+        for q in M5_Q:
+            if q in raw:
+                out[q] = NO
+                hit.setdefault(q, []).append("M5")
+        if "I3" in raw and any(raw.get(q) == YES for q in KIND_Q["関心"]):
+            out["I3"] = YES
+            hit.setdefault("I3", []).append("M5")
+    if any(w in part for w in BROAD_WORDS):                              # M6
+        for q in BROAD_Q:
+            if out.get(q) == YES:
+                out[q] = UNK
+                hit.setdefault(q, []).append("M6")
+    return out, {q: {"ai": raw[q], "to": out[q], "rules": rules} for q, rules in hit.items() if out[q] != raw[q]}
+
+
+def has_give(offer_part):
+    """見る部分に渡す言葉（GIVE_WORDS）があるか（指示書97 §1 の §3 の直し）。"""
+    part = norm(offer_part)
+    return any(w in part for w in GIVE_WORDS)
+
+
+def decide97(kind, ans, give):
+    """判定表 q95-v3（指示書97 §1）：求めが行いで A3 が「はい」のとき 補う にするのは、見る部分に渡す言葉があるとき（give）だけ（decide95 と同じ）。
+    渡す言葉が無ければ q91-v2 の判定表（A1・A2 が「はい」でなければ、渡す言葉が無くても 補う）。返り値は decide と同じ形。"""
+    return decide95(kind, ans) if give else decide(kind, ans)
 
 
 def condition_flag(label, c, clash=False):
@@ -516,12 +576,17 @@ def _ask_pair(send, call, nd, nu, ou, gate, pr, sha, offer_interest, rules):
     pr["answers"] = {**raw, "C": c if with_c else "機械"}
     table = decide
     adj = raw
-    if rules in MACHINE_RULES:                                # 指示書95・96：機械の決まり → 判定表の直し（AI の答えは answers に残す）
+    if rules in MACHINE_RULES:                                # 指示書95・96・97：機械の決まり → 判定表の直し（AI の答えは answers に残す）
         table = decide95
-        adj, pr["ruled"] = machine_rules(kind, raw, nu["part"], ou["part"], offer_interest)
+        rule_fn = machine_rules
+        if rules in V97_RULES:                                # 指示書97：M5・M6・渡す言葉があるときだけ A3 で 補う
+            give = pr["give"] = has_give(ou["part"])
+            table = lambda k, a: decide97(k, a, give)  # noqa: E731
+            rule_fn = machine_rules97
+        adj, pr["ruled"] = rule_fn(kind, raw, nu["part"], ou["part"], offer_interest)
         nm = decide(kind, raw)                               # 決まりを入れない札（q91-v2 の判定表・AI の答えのまま）
         pr["label_model_norules"], pr["detail_model_norules"] = nm[0], nm[2]
-        pr["table_fix_model"] = decide(kind, adj)[0] != decide95(kind, adj)[0]
+        pr["table_fix_model"] = decide(kind, adj)[0] != table(kind, adj)[0]
     lm, rm, dm = table(kind, adj)
     pr.update(label_model=lm, reason_model=rm, detail_model=dm, condition_flag_model=condition_flag(lm, c))
     # 確かめの後：語句の確かめ（§4-2）→ 判定表 → 今の機械の確かめ（§4-3 の 5）→ 条件の印（追補1）

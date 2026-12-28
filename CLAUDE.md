@@ -175,6 +175,14 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - r3old は `local/t94/r3_test.json`（b943fbf3…・採点 89）、r4 は `local/t96/r4_test.json`（45520604…・120 組・採点 102・reference 18）。**r4 は Code は受け取らない・求めない。画面・採点の JSON に id も出さない**
   - 前の組の線：r4 は r3old が届いた（言い過ぎ 2/28 まで・見つける力 31/61 から）、r3old は practice の答えが 6 回目と違う組 2 組まで。採点の記録 `local/t96/score_<組>.json` と数え直しの両方。無ければ組のファイルを開かずに止まる
   - r4 の線：言い過ぎ 4/42 まで・見つける力 30/60 から → KAORU×PA の画面へ／届かなければ追加学習の案へ
+- [ ] 指示書97 順1（「好き」と「広すぎる文」の決まり・explain-v14・8 回目の準備）は報告して止まった（`docs/reports/97.md`）。マージと、KAORU が PC で 8 回目を流すことは KAORU
+  - 7 回目（KAORU の PC）：practice 言い過ぎ 2/17・見つける力 25/30、r3old 3/28・48/61 で届かなかった（r4 は流していない）
+  - 規則の版 q95-v3（`questions.machine_rules97`・`decide97`・`has_give`）：M1〜M4 → M5（関心で「好き」などとだけ書いた文：I1・I2 を いいえ・AI のどれかが はい なら I3 を はい）→ M6（広すぎる語：A1・A2・B1・B2・I2 の はい を わからない）→ 判定表（行いで A3 が はい のとき 補う は、相手の見る部分に渡す言葉があるときだけ）。語の一覧は指示書97 §1 のまま。組の記録に give
+  - 全組み合わせの確かめ `scripts/t97_table_check.py`（札が一つに決まる・M5・M6 は札を強くしない・当てる順で答えが変わらない）
+  - 版 explain-v14（`config/explain_v14.toml`・鍵 explain-v14:8eeb8c94…。v13 と違うのは版の名前と規則の版だけ・既定ではない）。explain-v06〜v13・p81 の鍵と v10〜v13 の動きは main と同じ（テスト 685）
+  - PC の一式：`score_t97.py --reread`（7 回目の `local/t96/practice`・`r3old` に当て直す・AI に聞かない・`local/t97/reread.json`）→ `run_t97.py --set r4`（出力 `local/t97/r4/`・流し方は run_t96 と同じ）→ `score_t97.py --set r4`（数と札の名前だけ・id も出さない）・README「8 回目」。テスト 683〜690
+  - 関門：当て直しで practice 言い過ぎ 1/17 まで・見つける力 15/30 から、r3old 2/28 まで・31/61 から。両方に届いた記録（と、その場の当て直し）が無ければ r4 のファイルを開かずに止まる
+  - r4 の線は指示書96 のまま（言い過ぎ 4/42 まで・見つける力 30/60 から）。**r4 は Code は受け取らない・求めない**
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

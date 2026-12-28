@@ -387,6 +387,111 @@ py run_t95.py --resume
 
 ---
 
+## 7 回目（指示書96）：R を外した版（explain-v13）で、練習用 → 前の試験用 → 本試験 r4 を 1 回ずつ
+
+6 回目と **同じ AI・同じ起動・同じ生成の設定**（`py start_server.py --t95` で起動する。主メモリの設定 `--cache-ram 0`・`--ctx-checkpoints 0` も同じ）で、
+**R を外した質問の方式**（質問 v0.3・規則 q95-v2：機械の決まり M1〜M4・判定表の直しは 6 回目と同じ。聞き直しの質問 R は聞かない）を、3 つの組に **1 回ずつ** 流します。
+
+| 順 | 組（`--set`） | ファイル | 組の数（数える組） | 見込み | 届いたら | 届かなければ |
+|---|---|---|---|---|---|---|
+| 1 | `practice` | リポジトリの練習用 | 50（47） | 約 3 分 | 2 へ | **止まって、画面を Claude に伝える**（6 回目と答えが違う組が 3 組以上） |
+| 2 | `r3old` | `local/t94/r3_test.json`（前の試験用。5 回目に置いたもの） | 100（89） | 約 5 分 | 3 へ | **r4 を流さずに止まる** |
+| 3 | `r4` | `local/t96/r4_test.json`（**本試験**。KAORU が置く） | 120（102） | 約 6 分 | KAORU×PA の画面へ | 追加学習の案へ |
+
+- **`r4` は、`r3old` の採点が線に届いた記録が無ければ、何も聞かずに止まります**（ファイルも開きません）。`r3old` も、`practice` が届いた記録が無ければ止まります
+- **`r4_test.json` は KAORU の手元だけです。** 上の 2 が届くまで、`local/t96/` に置かなくてかまいません。中身の文・札・id を、Claude にも設計のトークにも貼りません
+  （`r4` の画面には、数と札の名前だけが出ます。id も出ません）
+- 出力は `local/t96/practice/`・`local/t96/r3old/`・`local/t96/r4/` と、採点 `local/t96/score_<組>.json` です（コミットしません）。**1 組につき 1 回だけ** です
+- 線（流す前に固定）：`r3old` は 言い過ぎ 28 組のうち 2 組まで・見つける力 61 組のうち 31 組から／`r4` は 言い過ぎ 42 組のうち 4 組まで・見つける力 60 組のうち 30 組から。
+  数えるのは、機械の決まりを入れた札（語句の確かめで下げる前）です
+- 結果を見て、質問を直して流し直すことはしません
+
+**命令は、1 つの枠に 1 行です。枠ごとに 1 つずつ貼って、Enter を押し、画面が止まってから次を貼ってください**。`py` は前の回と同じ版（`py -3.11` など）です。
+**PowerShell の窓の中をクリックすると、流れが止まります**（窓の題名の頭に「選択」と出ます）。そうなったら、**Enter を 1 回押す** と続きます。
+
+1. リポジトリを最新にする（**手元の stash には触らない**：`git stash` は打たない。止まったら、画面の文を Claude に伝える）
+   ```powershell
+   cd $HOME\pox-t88
+   ```
+   ```powershell
+   git switch main
+   ```
+   ```powershell
+   git pull --ff-only
+   ```
+   ```powershell
+   git log -1 --oneline
+   ```
+2. このフォルダへ移り、サーバーを 6 回目と同じに起動して確かめる（答えの形・主メモリの設定。出た数と状態を Claude に伝える）
+   ```powershell
+   cd scripts\experiments\t88_nemotron_pc
+   ```
+   ```powershell
+   py start_server.py --t95
+   ```
+   ```powershell
+   py check_server.py --t95
+   ```
+3. 練習用（`practice`）：確かめる → 流す → 採点する。採点の「結果」が「届いた」でなければ、**ここで止めて、この画面を Claude に伝える**
+   ```powershell
+   py run_t96.py --set practice --check
+   ```
+   ```powershell
+   py run_t96.py --set practice
+   ```
+   ```powershell
+   py score_t96.py --set practice
+   ```
+4. 前の試験用（`r3old`）：確かめる → 流す → 採点する。「結果」が「届いた」でなければ、**ここで止める**（r4 は流さない。画面の数を Claude に伝える）
+   ```powershell
+   py run_t96.py --set r3old --check
+   ```
+   ```powershell
+   py run_t96.py --set r3old
+   ```
+   ```powershell
+   py score_t96.py --set r3old
+   ```
+5. 本試験（`r4`）：`r4_test.json` を `local/t96/` に置いてから、確かめる → 流す → 採点する（画面に出るのは数と札の名前だけ）
+   ```powershell
+   py run_t96.py --set r4 --check
+   ```
+   ```powershell
+   py run_t96.py --set r4
+   ```
+   ```powershell
+   py score_t96.py --set r4
+   ```
+6. 止める
+   ```powershell
+   docker stop pox-t88
+   ```
+
+### 7 回目が途中で止まったとき（停電・スリープ・Ctrl+C・サーバーが落ちたなど）
+
+最初からやり直さず、**まだ答えていない分だけ** を続きから流します（答えがある求め・組は聞き直しません。形の失敗も答えとみなします）。
+下の 4 つを、1 つずつ貼ってください（**最後の行の `practice` は、止まった組の名前に替える**：`r3old` か `r4`）。終わったら、その組の採点から続けます。
+
+```powershell
+cd $HOME\pox-t88\scripts\experiments\t88_nemotron_pc
+```
+```powershell
+py start_server.py --t95
+```
+```powershell
+py check_server.py --t95
+```
+```powershell
+py run_t96.py --set practice --resume
+```
+
+- サーバーが落ちた・返事をしなくなったときは、`run_t96.py` が「サーバーが返事をしませんでした。`start_server.py --t95` で起動し直し、`--resume` で続けてください」と出して止まります。
+  その求め・組の答えは記録しないので、上の 4 つで、その求め・組から続けます
+- **続きから流しても、同じ求め・組で 2 回続けて止まったら、`--resume` をくり返さずに、その画面を Claude に伝えてください**
+- AI が返した答えの失敗（上限で止まった・JSON が読めない など）では止まりません。それは「形の失敗」として答えに数えます
+
+---
+
 ## 付録 A：バケットにファイルが無いとき（作り直す）
 
 報告76 と同じ道で作り直します（2026-12-26 に、バケットにファイルがあり、sha256 の記録が報告76 と同じことを確かめた）。

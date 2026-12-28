@@ -83,7 +83,7 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     strip_label_words: ① からラベルの語を機械で消してから確かめる（2026-11-26。既定は切る）。
     guards: 取り違えを止める確かめの規則の版（指示書89。None なら当てない）。C4 はラベルの段の後、C1〜C4 はカードに当てる。
     label_batch: ラベル v0.4 の小分け {"size", "seed"}（指示書90。None ならラベル v0.3 を向きごとに 1 回）。
-    questions: 質問の方式（指示書91。候補は A だけ。label_batch とは一緒に使わない）。
+    questions: 質問の方式（指示書91。候補は A だけ。label_batch とは一緒に使わない）。True か規則の版（指示書96。True なら質問のファイルで決まる）。
     question_max_tokens: 質問の段の出力の上限（指示書91 追補2 §1。None なら max_tokens。選ぶ段は max_tokens のまま）。
     question_effort: 質問の段だけの reasoning_effort（指示書92 §3。None なら推論先の設定のまま。選ぶ段は推論先の設定のまま）。
     質問のファイルは label_sha で選ぶ（質問 v0.1・v0.2。None なら v0.1）。
@@ -92,6 +92,7 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
         raise ValueError("知らない確かめの版")
     if questions and (label_batch or tuple(cells) != ("A",)):
         raise ValueError("質問の方式は候補 A だけ・小分けなし")
+    rules = QS.rules_of(label_sha, questions if isinstance(questions, str) else None) if questions else None   # 指示書96
     rec = {"pair": spec["id"], "t_start": round(clock() - origin, 3), "machine": {}, "requests": [], "counts": {}}
 
     def machine(name, fn):
@@ -130,7 +131,7 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
                 rec["requests"].append(rr)
                 out["label"][cid] = {"text": r.get("text"), "reasoning": r.get("reasoning")}
                 return r, rr
-            res = QS.ask_direction(send, pid, x, lp[pid], cands, atoms, F, META, sha=label_sha or QS.SHA256)
+            res = QS.ask_direction(send, pid, x, lp[pid], cands, atoms, F, META, sha=label_sha or QS.SHA256, rules=rules)
             qres[pid] = res
             out["questions"][pid] = res["texts"]
             if not res["counts"]["ok"]:
@@ -181,7 +182,7 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     all_labels, labels, sp, pairs, meta = machine("check", check)
     rec["counts"]["labels"] = _count(v["final"] for v in all_labels.values())
     if questions:
-        rec["counts"]["questions"] = _questions_record(qres, labels, atoms, F, META, sha=label_sha)
+        rec["counts"]["questions"] = _questions_record(qres, labels, atoms, F, META, sha=label_sha, rules=rules)
         rec["questions"] = {pid: {"needs": list(r["needs"].values()), "pairs": list(r["pairs"].values()), **r["counts"]}
                             for pid, r in qres.items()}
     rec["counts"]["select_pairs"] = {pid: sum(1 for p in pairs.values() if p["prompt"] == pid) for pid in SELECT_IDS}
@@ -223,7 +224,7 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     return out, rec
 
 
-def _questions_record(qres, labels, atoms, F, META, sha=None):
+def _questions_record(qres, labels, atoms, F, META, sha=None, rules=None):
     """質問の方式の全体の数（指示書91 §6）。補完の目的で渡さなかった same_field（「渡さない理由：目的が補完」）も数え、組の記録に書く。
     条件の印が違う・分からないで渡さなかった組（追補1 §3）も、組の記録の not_passed に理由を書く（数は summarize の condition_held）。"""
     n = 0
@@ -239,8 +240,8 @@ def _questions_record(qres, labels, atoms, F, META, sha=None):
                 n += 1
     out = QS.summarize(qres, n)
     out["by_direction"] = {pid: r["counts"] for pid, r in qres.items()}
-    out["rules"], out["schemas_sha256"], out["prompt_sha256"] = QS.rules_of(sha), QS.SCHEMAS_SHA256, sha or QS.SHA256
-    if QS.rules_of(sha) == QS.RULES_V95:                                   # 指示書95：聞き直しの質問 R の答えの形
+    out["rules"], out["schemas_sha256"], out["prompt_sha256"] = QS.rules_of(sha, rules), QS.SCHEMAS_SHA256, sha or QS.SHA256
+    if out["rules"] in QS.R_RULES:                                         # 指示書95：聞き直しの質問 R の答えの形（q95-v1 だけ）
         out["schemas_r_sha256"] = QS.SCHEMAS_R_SHA256
     return out
 

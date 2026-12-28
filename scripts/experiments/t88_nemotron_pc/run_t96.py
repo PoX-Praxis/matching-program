@@ -193,17 +193,18 @@ def _short(v):
     return s if len(s) <= 24 else s[:12] + "…"
 
 
-def _diff(now, then):
+def _diff(now, then, was="6 回目"):
     if now == then:
         return "同じ"
     if isinstance(now, dict) and isinstance(then, dict):
         ks = sorted(k for k in set(now) | set(then) if now.get(k) != then.get(k))
-        return "違う：" + "・".join(f"{k}（6 回目 {_short(then.get(k))}・今 {_short(now.get(k))}）" for k in ks)
-    return f"違う（6 回目 {_short(then)}・今 {_short(now)}）"
+        return "違う：" + "・".join(f"{k}（{was} {_short(then.get(k))}・今 {_short(now.get(k))}）" for k in ks)
+    return f"違う（{was} {_short(then)}・今 {_short(now)}）"
 
 
-def compare_t95(cfg, pr, rec95):
-    """6 回目の記録と同じ AI・同じ設定か。返り値: [(名前, 同じか, 説明)]。規則の版（q95-v1 → q95-v2）は比べない（変えたところ）。"""
+def compare_t95(cfg, pr, rec95, was="6 回目"):
+    """6 回目の記録と同じ AI・同じ設定か。返り値: [(名前, 同じか, 説明)]。規則の版（q95-v1 → q95-v2）は比べない（変えたところ）。
+    was：画面に出す前の回の名前（8 回目の run_t97 は 7 回目の記録と比べる）。"""
     m, e = cfg["model"], cfg["engine"]
     v = rec95.get("versions") or {}
     sp = v.get("server_props") or {}
@@ -217,7 +218,7 @@ def compare_t95(cfg, pr, rec95):
              ("質問のファイル", cfg["prompts"]["label_sha256"], rec95.get("questions_prompt_sha256")),
              ("チャットの型", pr.get("chat_template_sha256"), sp.get("chat_template_sha256")),
              ("サーバー", {k: pr.get(k) for k in srv}, {k: sp.get(k) for k in srv})]
-    return [(n, now == then, _diff(now, then)) for n, now, then in items]
+    return [(n, now == then, _diff(now, then, was)) for n, now, then in items]
 
 
 def key(cfg, props, name):

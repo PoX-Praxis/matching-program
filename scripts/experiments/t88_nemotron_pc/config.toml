@@ -101,6 +101,15 @@ max_tokens = 1000         # 6 回目と同じ。上限で止まれば形の失�
 out = "t96"               # 出力（リポジトリの local/ の下）。組ごとに local/t96/<組>/。記録があれば流さない（1 組につき 1 回だけ。途中で止まったら --resume）
 mem_every = 10            # 6 回目と同じ
 
+[t97]
+# 8 回目（指示書97）：explain-v14 の質問（質問 v0.3・規則 q95-v3＝q95-v2 ＋ M5・M6・判定表の直しは渡す言葉があるときだけ。答えの形は questions.SCHEMAS だけ）で、
+# 本試験 r4 を 1 回流す（run_t97.py --set r4）。その前に score_t97.py --reread で、7 回目の practice・r3old の答えに q95-v3 を当て直す（AI に聞かない）。
+# モデル・入れ物・起動の設定（主メモリの設定は [t95] の server_extra をそのまま使う＝start_server.py --t95 で起動する）・生成の設定・1 回の上限は 7 回目と同じ
+questions_version = "explain-v14"
+max_tokens = 1000         # 7 回目と同じ。上限で止まれば形の失敗
+out = "t97"               # 出力（リポジトリの local/ の下）。local/t97/r4/。記録があれば流さない（1 回だけ。途中で止まったら --resume）
+mem_every = 10            # 7 回目と同じ
+
 [grammar]
 # 出力の形（JSON）を、プロンプトの外の文法の縛りで守らせる（指示書76 と同じ考え：項目・並び・ラベルの値だけを縛る。句の長さや中身は縛らない）
 label = "schemas/label_v0.3.schema.json"

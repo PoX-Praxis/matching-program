@@ -148,11 +148,18 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 起動：`python scripts/explain_pipeline/hf_job.py t92-launch --kaoru-permitted YYYY-MM-DD`（1 つのジョブ・1 つの vLLM で v11 → v11-low の順・50 組ずつ・1 回だけ `local/t92_r3/launch.json`・歯止めは 1 回目と同じ）。出力は `local/t92_r3/run/medium`・`low`
   - 見積もり：1 つの版で最大 59 回・入力 40,687〜53,426 token（v0.1 より 13〜16 % 多い）。ジョブ全体 約 20〜27 分・約 $1.7〜2.2（low は測っていない。上限 約 $4.58）
   - 採点 `scripts/t92_r3_score.py --run local/t92_r3/run`：2 つを並べ、§5 の決まり（47 組・AI の答えのまま・low を使う条件・段階 4 の条件）を流す前に固定した。テスト 650〜656
-- [ ] 指示書93 順1（【実験】PC の Nemotron 9B に、質問の方式で r3 の練習用 50 組）は報告して止まった（`docs/reports/93.md`・PR #246）。PC で流すこと（順3）は KAORU
+- [ ] 指示書93 順1（【実験】PC の Nemotron 9B に、質問の方式で r3 の練習用 50 組）は報告して止まった（`docs/reports/93.md`・PR #246）。KAORU が PC で流した：練習用の線に届いた（言い過ぎ 2/17・見つける力 24/30・形の失敗 0/59・落ちた「はい」5/64。指示書94 §0）
   - 一式は `scripts/experiments/t88_nemotron_pc/`：`run_t93.py`（`r3.run` をそのまま・explain-v11 の質問 v0.2・質問ごとの JSON スキーマ・上限 1,000・出力 `local/t93/run/`・1 回だけ）・`score_t93.py`（§3 の線を固定・120b の 1 回目と並べる・数と id と札の名前だけ）・`check_server.py --t93`・README「4 回目」
   - 生成の設定は 1〜3 回目と同じ（考える機能を切る・温度 0・top-k 1・seed 0・同時 1・cache_prompt false）。入力 `local/t88/input.json` と鍵は使わない。テスト 657〜659
   - 見積もり：最大 59 回・入力 36,175〜48,175 token（Nemotron の tokenizer）・全体 約 5〜30 分（PC の速さは測っていない）
   - 線（47 組・AI の答えのまま）：届いた＝形の失敗 1 割以下・落ちた「はい」2 割以下・言い過ぎ 2/17 まで・見つける力 15/30 から／惜しい＝形の失敗 1 割以下・言い過ぎ 5/17 まで・見つける力 12/30 から／ほかは大きく届かない
+- [ ] 指示書94 順1（【実験】段階 4：PC の Nemotron 9B に、試験用の組を 1 回）は報告して止まった（`docs/reports/94.md`・PR #247）。マージ（順2）と PC で流すこと（順3）は KAORU
+  - 試験用 `r3_test.json`（100 組・sha256 b943fbf3…）は KAORU の手元だけ。Code は受け取らない・求めない。中身の文・札をリポジトリ・報告・テスト・画面に出さない。KAORU が `local/t94/r3_test.json` に置く
+  - 一式は `scripts/experiments/t88_nemotron_pc/`：`run_t94.py`（`r3.run`・4 回目と同じ設定・出力 `local/t94/run/`・1 回だけ・`--check`・`--resume`）・`score_t94.py`（89 組・言い過ぎ 2/28 まで・見つける力 31/61 から・`--t93-times`）・README「5 回目」。テスト 660〜663
+  - 流す前に止める確かめ：ファイル（sha256・100 組・欄・外す 11 組・89 組 28・61）と、`local/t93/run/record.json`（モデル・入れ物・起動・生成・質問・規則・チャットの型・版の鍵）が同じこと
+  - 呼び出しごとに timings と GPU（nvidia-smi）を記録。画面と採点の JSON に組ごとの札・外れた組の id を出さない
+  - 試験の後、試験用の文を見て質問を直さない
+  - 追補1（報告94 §9）：呼び出しの記録に error（サーバーが落ちた・返事をしない）があれば、その答えを記録せずに止まる（状態 error）。`--resume` で、その呼び出しから聞き直す。同じ呼び出しで 2 回続けて止まれば Claude に伝える。AI の答えの失敗（上限・JSON など）は答えとみなす。テスト 664
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

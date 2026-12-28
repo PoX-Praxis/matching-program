@@ -42,12 +42,13 @@ class NemotronQuestionsEndpoint(EP.LocalHttp):
     """4 回目（指示書93）の推論先：質問の方式（explain-v11 の質問 v0.2）を PC の llama-server に送る。
     生成の設定・考える機能を切る・cache_prompt は指示書88 と同じ（NemotronEndpoint と同じ中身）。答えの形は、質問ごとの
     JSON スキーマ（questions.SCHEMAS。r3.py が名前と一緒に渡す）で縛る。考える深さ（effort）は受け取らない（考える機能を切るため）。
-    llama-server が usage を返さないときは、timings の数（prompt_n・predicted_n）で埋める（採点が token を数えられるように）。"""
+    llama-server が usage を返さないときは、timings の数（prompt_n・predicted_n）で埋める（採点が token を数えられるように）。
+    5 回目（指示書94）：直前の 1 回の timings（読む・出すの時間）を last_timings に置く（呼び出しの記録に足すため。送る中身は変えない）。"""
 
     def __init__(self, base_url, cfg, timeout=1800):
         super().__init__(base_url=base_url, model=cfg["model"]["name"], timeout=timeout, clock=time.time, api_key=None,
                          stream=False, engine="llamacpp")
-        self.cfg, self.calls = cfg, []
+        self.cfg, self.calls, self.last_timings = cfg, [], None
 
     def body(self, prompt, max_tokens, schema=None, effort=None):
         if schema is None:
@@ -63,8 +64,10 @@ class NemotronQuestionsEndpoint(EP.LocalHttp):
                 "response_format": {"type": "json_schema", "json_schema": {"name": schema["name"], "schema": schema["schema"]}}}
 
     def complete(self, prompt, max_tokens, schema=None, effort=None):
+        self.last_timings = None                                  # 失敗した回は None のまま
         out = super().complete(prompt, max_tokens, schema, effort)
         tm = out.get("timings") or {}
+        self.last_timings = dict(tm) or None
         if not out.get("usage") and tm:
             out["usage"] = {"prompt_tokens": tm.get("prompt_n"), "completion_tokens": tm.get("predicted_n")}
         return out

@@ -167,6 +167,14 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 版 explain-v12（`config/explain_v12.toml`・鍵 explain-v12:2511b9db…。v11 と違うのは質問のファイルと規則の版だけ・既定ではない）。explain-v06〜v11・p81 の鍵と v10／v11 の動きは main と同じ（テスト 668）
   - PC の一式：`run_t95.py`（練習用 50 組・`local/t95/run/`・1 回だけ・`--check`・`--resume`・10 回ごとに `docker stats`）・`score_t95.py`（§7 の決め方を固定）・`score_t95.py --reread-t93`（4 回目の記録に §2・§3 だけ。指示書の表と比べる。費用 0）・`start_server.py --t95`（`--cache-ram 0`・`--ctx-checkpoints 0`）・`check_server.py --t95`・README「6 回目」。テスト 665〜674
   - 判定表の確かめ `scripts/t95_table_check.py`：「はい」を弱めて強くなるのは行いの A3 だけ（10。補う→一部 もある）
+- [ ] 指示書96 順1（R を外した版 explain-v13・7 回目の準備）は報告して止まった（`docs/reports/96.md`）。マージと、KAORU が PC で 7 回目を流すことは KAORU
+  - 指示書96 §1：R は使わない。前の試験用（r3 の 100 組）は練習用に回した（文を見て質問を直してよい）。数えるのは機械の決まりを入れた札（語句の確かめの前）
+  - 規則の版 q95-v2＝q95-v1 から R を外しただけ（M1〜M4・判定表の直しは同じ）。質問のファイルは v0.3 のまま。規則の版は版の設定から渡す（`questions.rules_of(sha, rules)`・`ALLOWED`。渡さなければ質問のファイルで決まる）
+  - 版 explain-v13（`config/explain_v13.toml`・鍵 explain-v13:5b71a429…。v12 と違うのは版の名前と規則の版だけ・既定ではない）。explain-v06〜v12・p81 の鍵と v10〜v12 の動きは main と同じ（テスト 675）
+  - PC の一式：`run_t96.py --set practice・r3old・r4`（出力 `local/t96/<組>/`・1 組につき 1 回・`--check`・`--resume`・起動は `start_server.py --t95` のまま）・`score_t96.py --set`（§3 の線を固定）・README「7 回目」。テスト 675〜682
+  - r3old は `local/t94/r3_test.json`（b943fbf3…・採点 89）、r4 は `local/t96/r4_test.json`（45520604…・120 組・採点 102・reference 18）。**r4 は Code は受け取らない・求めない。画面・採点の JSON に id も出さない**
+  - 前の組の線：r4 は r3old が届いた（言い過ぎ 2/28 まで・見つける力 31/61 から）、r3old は practice の答えが 6 回目と違う組 2 組まで。採点の記録 `local/t96/score_<組>.json` と数え直しの両方。無ければ組のファイルを開かずに止まる
+  - r4 の線：言い過ぎ 4/42 まで・見つける力 30/60 から → KAORU×PA の画面へ／届かなければ追加学習の案へ
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

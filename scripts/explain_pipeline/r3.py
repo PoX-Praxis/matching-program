@@ -59,11 +59,12 @@ def machine_kind(p):
 
 
 def run(pairs, endpoint, max_tokens, origin=None, clock=time.time, on_call=None, on_pair=None, on_need=None, sha=None, effort=None,
-        needs=None):
+        needs=None, rules=None):
     """組を id の順に流す。endpoint.complete(prompt, max_tokens, schema=…[, effort=…])。
     sha: 質問のファイル（None なら v0.1）。effort: 質問の段だけの reasoning_effort（None なら推論先の設定のまま）。
     on_call(呼び出しの記録)・on_need(求めの記録)・on_pair(組の記録)：1 回ごとに呼ぶ（途中で止まっても、そこまでを書けるように）。
     needs：前に答えた求めの記録 {need_id: 記録}（続きから流すとき・指示書94）。その求めは聞き直さない。返り値の needs にも入る。
+    rules：規則の版（指示書96。None なら質問のファイルで決まる。q95-v2 は v0.3 のファイルで R を聞かない）。
     返り値: {"needs": {need_id: 記録}, "pairs": [組の記録], "calls": [呼び出しの記録], "counts": questions.direction_counts の形}。"""
     origin = clock() if origin is None else origin
     sha = sha or QS.SHA256
@@ -90,7 +91,8 @@ def run(pairs, endpoint, max_tokens, origin=None, clock=time.time, on_call=None,
         nd = needs[nid]
         n0 = len(calls)
         pr, q = QS.ask_pair(send, f"{p['id']}.pair", nd, whole(p["need"]), whole(p["offer"]), gate=False,
-                            pr=QS.new_pair(id=p["id"], need_id=nid), sha=sha, offer_interest=p.get("offer_field") == "関心")
+                            pr=QS.new_pair(id=p["id"], need_id=nid), sha=sha, offer_interest=p.get("offer_field") == "関心",
+                            rules=rules)
         pr["quotes"] = q
         pr["reasoning"] = calls[n0]["reasoning"] if pr["asked"] else None
         if pr.get("r"):                                          # 聞き直しの質問 R の考えた文（q95-v1 だけ）

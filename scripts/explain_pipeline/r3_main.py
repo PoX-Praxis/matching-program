@@ -104,7 +104,8 @@ def main(argv=None):
         _append(os.path.join(a.out, "needs.jsonl"), nd)
 
     try:
-        res = R3.run(pairs, ep, mt, origin=origin, clock=time.time, on_call=on_call, on_pair=on_pair, on_need=on_need, sha=sha, effort=effort)
+        res = R3.run(pairs, ep, mt, origin=origin, clock=time.time, on_call=on_call, on_pair=on_pair, on_need=on_need, sha=sha, effort=effort,
+                     rules=RT.questions(cfg))
         res = {k: v for k, v in res.items() if k != "calls"}
         _dump(os.path.join(a.out, "results.json"), res)
         rec["state"] = "done"

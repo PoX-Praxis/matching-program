@@ -9,6 +9,9 @@
 662 流す前に止める確かめ：ファイルが無い・sha256・欄・組の数・4 回目と設定が違う・4 回目の記録が無い・サーバーが返事をしない。
     止めるときに文を出さない（欄の名前だけ）
 663 §4 の線（境の値）・数える組 89（28・61）でなければ止める・GPU の記録の読み・--t93-times・README の 5 回目の節
+664 追補1：途中の 1 回（求めのとき・組のとき）でサーバーが接続を断ると、そこで止まる（状態 error・done にならない・その答えを
+    記録しない）→ --resume で続け、止めずに流した結果と同じになる。同じ呼び出しで 2 回続けて止まれば、Claude に伝えるように出す。
+    上限で止まった答え（AI の答えの失敗）では止まらず、聞き直さない
 """
 import hashlib
 import json
@@ -23,7 +26,7 @@ EXP = os.path.join(ROOT, "scripts", "experiments", "t88_nemotron_pc")
 sys.path[:0] = [os.path.join(ROOT, "src"), os.path.join(ROOT, "scripts"), os.path.join(ROOT, "tests"), EXP]
 
 from explain_pipeline import r3 as R3  # noqa: E402
-from test_t93 import _serve  # noqa: E402
+from test_t93 import FakeLlama, _serve  # noqa: E402
 
 STAGE4 = ("T054", "T069", "T072", "T080", "T088", "T094", "T095", "T099", "T108", "T114", "T142")
 NEG = ("関係なし", "わからない")
@@ -229,7 +232,7 @@ def test_t661_resume_does_not_ask_again(tmp_path, monkeypatch, capsys):
     assert rec["segments"][2]["orphan_calls"] == orphan and rec["segments"][2]["repaired"] == {"calls.jsonl": len('{"call": "架空の切れた行'.encode("utf-8"))}
     assert (out / "calls.jsonl.partial").exists() and rec["active_seconds"] <= rec["t_end"]
     assert {c["segment"] for c in calls} == {1, 2, 3}
-    assert "続きから流します（2 回目の続き" in shown and f"記録が無かった呼び出し {len(orphan)}" in shown
+    assert "続きから流します（2 回目の続き" in shown and f"答えの記録が無かった呼び出し {len(orphan)}（そのうちサーバーが返事をしなかった 0）" in shown
     for t in _texts():
         assert t not in shown
 
@@ -374,3 +377,94 @@ def test_t663_lines_gpu_times_readme(tmp_path, monkeypatch, capsys):
     # run_t94 は KAORU×PA の入力を読まない
     src = open(os.path.join(EXP, "run_t94.py"), encoding="utf-8").read()
     assert "fetch_input" not in src and 'input.json"' not in src and "t88/input" not in src
+
+
+class DropLlama(FakeLlama):
+    """偽の llama-server：決めた番目の POST で、答えずに接続を断つ（落ちた・返事をしないサーバーの代わり）。"""
+
+    def do_POST(self):
+        i = self.server.posts
+        self.server.posts += 1
+        if i in self.server.drop:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.close_connection = True
+            return
+        return super().do_POST()
+
+
+def _serve_drop(drop, inject=None):
+    import threading
+    from http.server import ThreadingHTTPServer
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), DropLlama)
+    srv.daemon_threads, srv.bodies, srv.inject, srv.posts, srv.drop = True, [], dict(inject or {}), 0, set(drop)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_t664_server_down_stops_and_resumes(tmp_path, monkeypatch, capsys):
+    def straight(folder, ln=None):
+        srv = _serve_drop(())
+        try:
+            run_t94, _, url = _setup(folder, monkeypatch, srv)
+            if ln is not None:
+                srv.inject = {len(srv.bodies) + ln: "length"}
+            assert run_t94.main(["--url", url]) == 0
+        finally:
+            srv.shutdown()
+        return folder / "t94" / "run"
+    order = [c["call"] for c in _jsonl(straight(tmp_path / "a0") / "calls.jsonl")]             # 呼び出しの並び
+    nd = next(i for i, c in enumerate(order) if c.endswith(".need") and i > 0)                 # 求めのとき
+    pr = next(i for i, c in enumerate(order) if c.endswith(".pair") and i > nd + 3)             # 組のとき
+    ln = next(i for i, c in enumerate(order) if c.endswith(".pair") and i > pr + 3)             # 上限で止まる答え（組なので後の並びは同じ）
+    # 止めずに流した結果（比べるもと）：上限で止まる答えを 1 回入れる
+    want = json.load(open(straight(tmp_path / "a", ln) / "results.json", encoding="utf-8"))
+    # 流し直す：nd 番目で断つ → 続き → pr 番目で 2 回続けて断つ → 続き → 続き
+    b = tmp_path / "b"
+    srv = _serve_drop(())
+    try:
+        run_t94, score_t94, url = _setup(b, monkeypatch, srv)
+        base = srv.posts
+        srv.drop = {base + nd, base + 1 + pr, base + 2 + pr}
+        srv.inject = {len(srv.bodies) + ln: "length"}
+        out = b / "t94" / "run"
+        capsys.readouterr()
+        with pytest.raises(SystemExit):                                           # 求めのときに落ちた
+            run_t94.main(["--url", url])
+        shown = capsys.readouterr().out
+        rec = json.load(open(out / "record.json", encoding="utf-8"))
+        assert rec["state"] == "error" and rec["error"] == "server" and not (out / "results.json").exists()
+        assert "サーバーが返事をしませんでした。start_server.py で起動し直し、--resume で続けてください" in shown and "2 回続けて止まったら" in shown
+        calls = _jsonl(out / "calls.jsonl")
+        assert len(calls) == nd + 1 and calls[-1]["call"] == order[nd] and calls[-1]["error"]
+        assert order[nd][:-5] not in {d["need_id"] for d in _jsonl(out / "needs.jsonl")}          # その答えは記録しない
+        assert rec["segments"][0]["server_error"]["call"] == order[nd]
+        sc = score_t94.score(str(out), str(b / "t94" / "r3_test.json"))
+        assert sc["result"] == "決めない"
+        with pytest.raises(SystemExit):                                           # done ではないので、--resume が無ければ流さない
+            run_t94.main(["--url", url])
+        with pytest.raises(SystemExit):                                           # 組のときに落ちた
+            run_t94.main(["--url", url, "--resume"])
+        shown = capsys.readouterr().out
+        assert "サーバーが返事をしなかった 1" in shown
+        assert order[pr][:-5] not in {p["id"] for p in _jsonl(out / "pairs.jsonl")}
+        with pytest.raises(SystemExit):                                           # 同じ組で 2 回続けて
+            run_t94.main(["--url", url, "--resume"])
+        shown = capsys.readouterr().out
+        assert f"同じ呼び出し（{order[pr]}）が、続きから流しても 2 回続けて返事をしませんでした" in shown
+        assert json.load(open(out / "record.json", encoding="utf-8"))["server_error_twice"] == order[pr]
+        assert run_t94.main(["--url", url, "--resume"]) == 0                      # サーバーが戻れば最後まで
+        sent = srv.posts - base
+    finally:
+        srv.shutdown()
+    assert sent == len(order) + 3                                                 # 聞き直したのは、断たれた 3 回だけ
+    got = json.load(open(out / "results.json", encoding="utf-8"))
+    assert _strip(got["pairs"]) == _strip(want["pairs"]) and _strip(got["needs"]) == _strip(want["needs"])
+    assert got["counts"] == want["counts"] and got["counts"]["form_fail_by"]["length"] == 1
+    calls = _jsonl(out / "calls.jsonl")
+    errs = [c["call"] for c in calls if c.get("error")]
+    assert errs == [order[nd], order[pr], order[pr]]
+    ok = [c["call"] for c in calls if not c.get("error")]
+    assert ok == order and [c["call"] for c in calls if c["finish_reason"] == "length"] == [order[ln]]   # 上限で止まった答えは聞き直さない
+    rec = json.load(open(out / "record.json", encoding="utf-8"))
+    assert rec["state"] == "done" and rec["resumes"] == 3 and [s["state"] for s in rec["segments"]] == ["error", "error", "error", "done"]
+    assert [s.get("orphan_calls") for s in rec["segments"][1:]] == [[order[nd]], [order[pr]], [order[pr], order[pr]]]

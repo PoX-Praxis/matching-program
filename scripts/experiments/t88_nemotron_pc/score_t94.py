@@ -143,7 +143,8 @@ def score(run_dir, gold_path):
             "table_raw": r["table_raw"],
             "time": {"call_seconds": s["seconds_per_call"], "run_seconds": s["run_seconds"], "active_seconds": rec.get("active_seconds"),
                      "resumes": rec.get("resumes", 0), "segments": [{k: x.get(k) for k in ("n", "kind", "at", "t_start", "t_end", "state", "calls")}
-                                                                   | {"orphan_calls": len(x.get("orphan_calls") or [])} for x in segs],
+                                                                   | {"orphan_calls": len(x.get("orphan_calls") or []),
+                                                                      "server_error": bool(x.get("server_error"))} for x in segs],
                      "kaoru_pa_90": {k: (s["kaoru_pa_estimate"] or {}).get(k) for k in ("calls", "seconds_median", "seconds_max")}},
             "tokens": {"completion": s["completion_tokens"], "prompt": s["prompt_tokens"]},
             "slow": {"blocks": blocks(calls), "with_timings": sum(1 for c in calls if (split(c) or {}).get("read") is not None),
@@ -188,7 +189,7 @@ def show(out, say=say):
     say(f"時間：1 回 中央 {cs['median']}・最大 {cs['max']} 秒／始めから終わり {t['run_seconds']} 秒・動いていた {t['active_seconds']} 秒")
     for x in t["segments"]:
         say(f"  区切り {x['n']}（{x['kind']}・{x['at']}）：{x['t_start']}〜{x['t_end']} 秒・状態 {x['state']}・呼び出し {x['calls']}・"
-            f"記録が無く聞き直した {x['orphan_calls']}")
+            f"記録が無く聞き直した {x['orphan_calls']}" + ("・サーバーが返事をせず止まった" if x["server_error"] else ""))
     k = t["kaoru_pa_90"]
     say(f"KAORU×PA の {k['calls']} 回に当てはめた見込み：{k['seconds_median']}〜{k['seconds_max']} 秒（選ぶ段を除く）")
     say(f"出力 token 中央 {out['tokens']['completion']['median']}・最大 {out['tokens']['completion']['max']}／入力 token 合計 {out['tokens']['prompt']['sum']}")

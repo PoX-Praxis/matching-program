@@ -14,6 +14,9 @@
 出力: local/t94/run/（記録の形は 4 回目と同じ。calls.jsonl に timings・gpu・segment を足す。record.json に segments を足す）
 1 回だけ。途中で止まったとき（停電・スリープ・Ctrl+C など）は --resume で、まだ答えていない求め・組だけを続きから流す
 （答えがある求め・組は聞き直さない。形の失敗も答えとみなす）。続きから流した回数と時刻は record.json の resumes・segments に残す
+追補1：サーバーが落ちた・返事をしない（呼び出しの記録に error：接続できない・切れた・時間切れ・HTTP の誤り）ときは、その呼び出しを
+calls.jsonl に残した後、その求め・組の答えを記録せずに、すぐ止まる（状態 error）。--resume で、その呼び出しから聞き直す。
+AI が返した答えの失敗（上限で止まった・JSON が読めない・欄の欠け・値が違う）は、今のまま答えとみなす（聞き直さない）
 使い方:  py run_t94.py --check     （確かめだけ）
          py run_t94.py             （流す）
          py run_t94.py --resume    （途中で止まったときだけ）
@@ -57,6 +60,17 @@ SMI_NAMES = {"memory.used": "mem_used_mib", "memory.total": "mem_total_mib", "te
              "clocks.sm": "sm_mhz", "clocks.mem": "mem_mhz", "power.draw": "power_w", "pstate": "pstate",
              "clocks_throttle_reasons.active": "throttle"}
 _SMI = {}
+SERVER_DOWN = ("サーバーが返事をしませんでした。start_server.py で起動し直し、--resume で続けてください"
+               "（この呼び出しの答えは記録していません。続きから、この呼び出しから聞き直します）")
+TWICE = "続きから流しても、同じ求め・組で 2 回続けて止まったら、--resume をくり返さずに、この画面を Claude に伝えてください"
+
+
+class ServerStopped(Exception):
+    """推論先の呼び出しが失敗した（追補1）。その求め・組の答えは記録しない（on_need・on_pair の前に止める）。"""
+
+    def __init__(self, call, error):
+        super().__init__(f"{call}: {error}")
+        self.call, self.error = call, error
 
 
 def rel(path):
@@ -355,8 +369,9 @@ def main(argv=None):
     T93._dump(os.path.join(out, "record.json"), rec)
     mt = int(cfg["generation"]["max_tokens"])
     if resume:
+        down = len({c["call"] for c in prior_calls if c.get("error") and c["call"] in orphan})
         say(f"続きから流します（{rec['resumes']} 回目の続き・答えのある求め {len(prior_needs)}・組 {len(done)}/{len(pairs)}・"
-            f"残りの組 {len(left)}・記録が無かった呼び出し {len(orphan)}）")
+            f"残りの組 {len(left)}・答えの記録が無かった呼び出し {len(set(orphan))}（そのうちサーバーが返事をしなかった {down}））")
     else:
         say(f"流します（試験用 {len(pairs)} 組・求め {info['needs']}・質問 {cfg['experiment']['version']}・1 回の上限 {mt} token・"
             f"最大 {info['max_calls']} 回）。40〜50 分ほどかかる見込みです。途中で止まったら py run_t94.py --resume")
@@ -374,7 +389,10 @@ def main(argv=None):
         gn = None if tm.get("predicted_ms") is None else round(tm["predicted_ms"] / 1000, 1)
         say(f"  {n['calls']} {c['schema']}: {sec} 秒（読む {rd}・出す {gn}）・入力 {u.get('prompt_tokens')}・出力 {u.get('completion_tokens')} token・"
             f"止まり方 {c['finish_reason']}・誤り {c.get('error') or 'なし'}・GPU {g.get('temp_c')}℃ {g.get('sm_mhz')} MHz {g.get('mem_used_mib')} MiB")
+        if c.get("error"):                                       # 追補1：推論先の失敗は答えにしない（記録を書いた後、答えの記録の前に止める）
+            raise ServerStopped(c["call"], c["error"])
 
+    down = None
     try:
         res = R3.run(left, ep, mt, origin=origin, clock=time.time, on_call=on_call,
                      on_pair=lambda p: _append(os.path.join(out, "pairs.jsonl"), p),
@@ -385,6 +403,10 @@ def main(argv=None):
         counts = QS.direction_counts(res["needs"], {p["id"]: p for p in all_pairs})
         T93._dump(os.path.join(out, "results.json"), {"needs": res["needs"], "pairs": all_pairs, "counts": counts})
         rec["state"], rec["counts"] = "done", counts
+    except ServerStopped as ex:
+        rec["state"], rec["error"] = "error", "server"
+        seg["error"], seg["server_error"] = "server", {"call": ex.call, "error": ex.error}
+        down = ex
     except BaseException as ex:  # noqa: BLE001 — 止まっても（Ctrl+C を含む）、そこまでの記録は残す
         rec["state"], rec["error"] = ("stopped" if isinstance(ex, KeyboardInterrupt) else "error"), type(ex).__name__
         seg["error"] = rec["error"]
@@ -395,8 +417,19 @@ def main(argv=None):
         rec["active_seconds"] = round(sum(s["t_end"] - s["t_start"] for s in rec["segments"] if s.get("t_end") is not None), 3)
         T93._dump(os.path.join(out, "record.json"), rec)
         say(f"終わりました（状態 {rec['state']}・呼び出し {n['calls']}・この区切り {round(seg['t_end'] - seg['t_start'], 1)} 秒）")
-        if rec["state"] != "done":
+        if rec["state"] != "done" and down is None:
             say("続きは py run_t94.py --resume（答えのある求め・組は聞き直しません）")
+    if down is not None:
+        prev = rec["segments"][-2] if len(rec["segments"]) >= 2 else {}
+        say(SERVER_DOWN)
+        if seg["kind"] == "resume" and (prev.get("server_error") or {}).get("call") == down.call:
+            rec["server_error_twice"] = down.call
+            T93._dump(os.path.join(out, "record.json"), rec)
+            say(f"同じ呼び出し（{down.call}）が、続きから流しても 2 回続けて返事をしませんでした。"
+                "--resume をくり返さずに、この画面を Claude に伝えてください")
+        else:
+            say(TWICE)
+        sys.exit(1)
     c = rec["counts"]
     say(f"  組 {len(all_pairs)}/{len(pairs)}・形の失敗 {c['form_fail']}/{c['sent']}・続きから流した {rec['resumes']} 回")
     say("次に py score_t94.py で採点してください（出るのは数・札の名前だけ）")

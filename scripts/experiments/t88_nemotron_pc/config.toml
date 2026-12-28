@@ -82,6 +82,16 @@ questions_version = "explain-v11"
 max_tokens = 1000         # 考える機能を切るので 1,000。上限で止まれば形の失敗
 out = "t93/run"           # 出力（リポジトリの local/ の下）。記録があれば流さない（1 回だけ）
 
+[t95]
+# 6 回目（指示書95）：r3 の練習用 50 組（架空の文）を、explain-v12 の質問（質問 v0.3・規則 q95-v1・答えの形は questions.SCHEMAS ＋ R）で流す。
+# モデル・入れ物・生成の設定・1 回の上限は 4 回目と同じ。起動の設定だけ、主メモリの設定を 2 つ足す（start_server.py --t95 のときだけ。
+# 4・5 回目の起動の設定は変えない。この版の llama-server に両方あることは、KAORU の PC の --help で確かめた）
+questions_version = "explain-v12"
+max_tokens = 1000         # 4 回目と同じ。上限で止まれば形の失敗
+out = "t95/run"           # 出力（リポジトリの local/ の下）。記録があれば流さない（1 回だけ。途中で止まったら --resume）
+server_extra = ["--cache-ram", "0", "--ctx-checkpoints", "0"]
+mem_every = 10            # 入れ物の主メモリ（docker stats --no-stream）を、呼び出し 10 回ごとに記録する（取れなければ空）
+
 [grammar]
 # 出力の形（JSON）を、プロンプトの外の文法の縛りで守らせる（指示書76 と同じ考え：項目・並び・ラベルの値だけを縛る。句の長さや中身は縛らない）
 label = "schemas/label_v0.3.schema.json"

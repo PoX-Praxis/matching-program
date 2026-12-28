@@ -25,7 +25,8 @@ VERSIONS = {"explain-v06": os.path.join(_ROOT, "config", "explain_v06.toml"), "p
             "explain-v09": os.path.join(_ROOT, "config", "explain_v09.toml"),           # 指示書90（ラベル v0.4・小分け。既定ではない）
             "explain-v10": os.path.join(_ROOT, "config", "explain_v10.toml"),           # 指示書91（質問の方式・選ぶ段 v0.5。既定ではない）
             "explain-v11": os.path.join(_ROOT, "config", "explain_v11.toml"),           # 指示書92（質問 v0.2。既定ではない）
-            "explain-v11-low": os.path.join(_ROOT, "config", "explain_v11_low.toml")}   # 指示書92（質問 v0.2・質問の段だけ low。既定ではない）
+            "explain-v11-low": os.path.join(_ROOT, "config", "explain_v11_low.toml"),   # 指示書92（質問 v0.2・質問の段だけ low。既定ではない）
+            "explain-v12": os.path.join(_ROOT, "config", "explain_v12.toml")}           # 指示書95（質問 v0.3・規則 q95-v1。既定ではない）
 EFFORTS = ("low", "medium", "high")                                     # reasoning_effort の値
 PLACEMENT_ENV = {"n_gpu_layers": "POX_EXPLAIN_N_GPU_LAYERS", "n_cpu_moe": "POX_EXPLAIN_N_CPU_MOE"}
 CELLS_ENV = "EXPLAIN_CELLS"
@@ -112,8 +113,10 @@ def questions(cfg):
         raise ValueError("ラベルの段のプロンプトと質問の方式の設定が合わない")
     if v:
         from . import questions as QS
-        if v != QS.RULES_VERSION:
+        if v not in QS.RULES:
             raise ValueError("知らない質問の方式の規則の版")
+        if v != QS.rules_of(cfg["prompts"]["label_sha256"]):              # 規則の版は質問のファイルで決まる（指示書95）
+            raise ValueError("質問のプロンプトと規則の版が合わない（q95-v1 は質問 v0.3・q91-v2 は v0.1／v0.2）")
         if cfg["pipeline"]["cells"] != "A":
             raise ValueError("質問の方式は候補 A だけ")
         if not PR.is_select_v05(cfg["prompts"]["select_sha256"]):
@@ -163,7 +166,9 @@ def _strip_part(cfg):
         out["label_batch"] = [lb["size"], lb["seed"]]
     if questions(cfg):                                                 # 質問の方式（指示書91）：規則の版と答えの形のスキーマ
         from . import questions as QS
-        out["questions"] = [QS.RULES_VERSION, QS.SCHEMAS_SHA256] + ([question_max_tokens(cfg)] if question_max_tokens(cfg) else [])
+        qv = questions(cfg)
+        out["questions"] = [qv, QS.SCHEMAS_SHA256] + ([QS.SCHEMAS_R_SHA256] if qv == QS.RULES_V95 else []) \
+            + ([question_max_tokens(cfg)] if question_max_tokens(cfg) else [])
         if question_reasoning_effort(cfg):                             # 質問の段だけの考える深さ（指示書92）。無い版の鍵は前と同じ
             out["questions"].append({"reasoning_effort": question_reasoning_effort(cfg)})
     return out
@@ -235,8 +240,10 @@ def version_key(cfg, schema_version=None, relation_rule_version=None):
 
 def _questions_record(cfg):
     from . import questions as QS
-    return {"rules": QS.RULES_VERSION, "prompt_sha256": cfg["prompts"]["label_sha256"], "schemas_sha256": QS.SCHEMAS_SHA256,
-            "schemas": {k: QS.schema_sha256(k) for k in QS.SCHEMAS}, "max_tokens": question_max_tokens(cfg),
+    qv = questions(cfg)
+    return {"rules": qv, "prompt_sha256": cfg["prompts"]["label_sha256"], "schemas_sha256": QS.SCHEMAS_SHA256,
+            **({"schemas_r_sha256": QS.SCHEMAS_R_SHA256} if qv == QS.RULES_V95 else {}),
+            "schemas": {k: QS.schema_sha256(k) for k in QS.schema_names(qv)}, "max_tokens": question_max_tokens(cfg),
             **({"reasoning_effort": question_reasoning_effort(cfg)} if question_reasoning_effort(cfg) else {})}
 
 

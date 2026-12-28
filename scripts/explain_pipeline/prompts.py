@@ -32,8 +32,10 @@ QUESTIONS_FILE = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v
 QUESTIONS_SHA256 = "acb05d68bcf5d4056123d4658198219d02bc281fa4a69e35af73fb2403a1b153"  # 質問の方式（指示書91 の文のまま）
 QUESTIONS_FILE_V02 = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v0.2.txt")  # 指示書92（explain-v11。questions.py が読む）
 QUESTIONS_SHA256_V02 = "9d48f1408aa80382cdf6f7d6f38ce781bf619d095d34fa10fb673dee3b2e46ed"  # 質問 v0.2（指示書92 の文のまま）
+QUESTIONS_FILE_V03 = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v0.3.txt")  # 指示書95（explain-v12。questions.py が読む）
+QUESTIONS_SHA256_V03 = "d0955de90721a68ba0e04b8c661fa730cdc7de4dde9d245ba092ca717d68f97d"  # 質問 v0.3（v0.2 ＋ 節 PAIR R・R・EX R）
 LABEL_FILES = {LABEL_SHA256: LABEL_FILE, LABEL_SHA256_V04: LABEL_FILE_V04,             # 版の設定の sha256 → ファイル
-               QUESTIONS_SHA256: QUESTIONS_FILE, QUESTIONS_SHA256_V02: QUESTIONS_FILE_V02}
+               QUESTIONS_SHA256: QUESTIONS_FILE, QUESTIONS_SHA256_V02: QUESTIONS_FILE_V02, QUESTIONS_SHA256_V03: QUESTIONS_FILE_V03}
 LABEL_BATCHED = (LABEL_SHA256_V04,)                                                      # 小分けで読ませるラベルのプロンプト
 # ラベル v0.3 の区分けごとの一覧（v0.4 ではモデルに見せず、機械が答えを確かめるのに使う。合わなければ unclear に下げる）
 CELL_LINKS = {"A": ("same_kind", "relational", "partial", "same_interest", "topic_only", "irrelevant", "unclear"),
@@ -55,8 +57,8 @@ def is_batched(sha):
 
 
 def is_questions(sha):
-    """ラベルの段が質問の方式か（指示書91・explain-v10。指示書92 の質問 v0.2・explain-v11 も）。"""
-    return sha in (QUESTIONS_SHA256, QUESTIONS_SHA256_V02)
+    """ラベルの段が質問の方式か（指示書91・explain-v10。指示書92 の質問 v0.2・explain-v11、指示書95 の質問 v0.3・explain-v12 も）。"""
+    return sha in (QUESTIONS_SHA256, QUESTIONS_SHA256_V02, QUESTIONS_SHA256_V03)
 
 
 def is_select_v05(sha):

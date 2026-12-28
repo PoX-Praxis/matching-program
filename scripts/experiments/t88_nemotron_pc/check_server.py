@@ -4,8 +4,11 @@
 3. JSON スキーマで縛った答えが返るか・考える部分が出ないか
 4. 1 秒あたりのトークン数（読む・出す）と GPU のメモリ
 --t93（4 回目・指示書93）：3 で、質問の方式の答えの形 10 個（questions.SCHEMAS）をサーバーが受け付けるかを見る（ラベルの段・選ぶ段の代わり）
+--t95（6 回目・指示書95）：3 で、答えの形 11 個（questions.SCHEMAS ＋ 聞き直しの質問 R）を見る。4 で、入れ物の主メモリ（docker stats）と、
+       起動に主メモリの設定（--cache-ram 0・--ctx-checkpoints 0）が入っているか（docker inspect）も出す
 使い方:  py check_server.py
-         py check_server.py --t93"""
+         py check_server.py --t93
+         py check_server.py --t95"""
 import json
 import sys
 import time
@@ -55,11 +58,13 @@ def main(argv=None):
     tm = res.get("timings") or {}
     # 本番と同じ 2 つの形の縛り（ラベルの段・選ぶ段）を、サーバーが受け付けるか（文法に変えられるか）。答えの中身は見ない
     accepted = {}
-    if "--t93" in argv:                                               # 4 回目：質問の方式の答えの形（questions.SCHEMAS）
+    t95 = "--t95" in argv
+    if "--t93" in argv or t95:                                        # 4 回目：質問の方式の答えの形（questions.SCHEMAS）。6 回目は R も
         from t88_common import pipeline_path
         pipeline_path()
         from explain_pipeline import questions as QS
-        forms = {name: {"schema": sc} for name, sc in QS.SCHEMAS.items()}
+        names = QS.schema_names(QS.RULES_V95) if t95 else list(QS.SCHEMAS)
+        forms = {name: {"schema": QS.schema(name)} for name in names}
     else:
         forms = schemas(cfg)
     for stage, s in forms.items():
@@ -71,7 +76,7 @@ def main(argv=None):
                 accepted[stage] = r.status == 200
         except Exception:  # noqa: BLE001
             accepted[stage] = False
-    if "--t93" in argv:
+    if "--t93" in argv or t95:
         say(f"3. JSON {'読めた' if ok else '崩れ'}・考える部分 {'あり' if think else 'なし'}・形の縛り 質問の答えの形 "
             f"{sum(accepted.values())}/{len(accepted)} を受け付けた" + ("" if all(accepted.values()) else
                                                                     "（受け付けない：" + "・".join(k for k, v in accepted.items() if not v) + "）"))
@@ -80,6 +85,12 @@ def main(argv=None):
             f"{'受け付けた' if accepted.get('label') else '受け付けない'}／選ぶ段 {'受け付けた' if accepted.get('select') else '受け付けない'}")
     say(f"4. 読む 毎秒 {round(tm.get('prompt_per_second') or 0)} token・出す 毎秒 {round(tm.get('predicted_per_second') or 0, 1)} token・"
         f"GPU {gpu_info()}")
+    if t95:                                                           # 6 回目：主メモリの設定と、入れ物の主メモリ
+        from run_t95 import container_args, memory_flags_ok, mem_sample
+        ok, note = memory_flags_ok(container_args(), cfg["t95"]["server_extra"])
+        m = mem_sample()
+        say(f"   主メモリの設定 {'入っている' if ok else '入っていない'}（{note}）・入れ物の主メモリ {m.get('mem_usage') or '取れない'}"
+            f"・ディスクの読み書き {m.get('block_io') or '取れない'}")
     say("この 4 つの数と状態を Claude に伝えてください（二人の文は使っていません）")
 
 

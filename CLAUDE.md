@@ -160,6 +160,13 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 呼び出しごとに timings と GPU（nvidia-smi）を記録。画面と採点の JSON に組ごとの札・外れた組の id を出さない
   - 試験の後、試験用の文を見て質問を直さない
   - 追補1（報告94 §9）：呼び出しの記録に error（サーバーが落ちた・返事をしない）があれば、その答えを記録せずに止まる（状態 error）。`--resume` で、その呼び出しから聞き直す。同じ呼び出しで 2 回続けて止まれば Claude に伝える。AI の答えの失敗（上限・JSON など）は答えとみなす。テスト 664
+- [ ] 指示書95 順1（質問の方式の調整・explain-v12・6 回目の準備）は報告して止まった（`docs/reports/95.md`）。マージと、KAORU が PC で 6 回目を流すことは KAORU
+  - 試験用（`local/t94/`）は調整にも確かめにも使わない（読み直し・数え直しもしない）。定義 v1.1 の札の意味・質問 v0.2 の文は変えない（足すだけ）
+  - 質問 v0.3 `docs/prompts/explanation_questions_v0.3.txt`（d0955de9…）＝ v0.2 ＋ 節 PAIR R・R・EX R（PAIR R は追補1 の R 専用の頭。`r_prompt` が使う・報告95 §10）。規則の版は質問のファイルで決まる（v0.1・v0.2 → q91-v2、v0.3 → q95-v1。`questions.rules_of`）
+  - q95-v1：機械の決まり M1〜M4（AI の答えを「いいえ」にするだけ・`ruled` に残す）→ 判定表の直し（行いで A3 が はい なら 補う・`decide95`）→ 札が 同じ の組だけ R を別の 1 回（`.r`・形 `q_r`・`SCHEMAS_R`。いいえ → 同じ、はい・わからない・形の失敗 → 一部）。札は R の前と決まりを入れない札も残す
+  - 版 explain-v12（`config/explain_v12.toml`・鍵 explain-v12:2511b9db…。v11 と違うのは質問のファイルと規則の版だけ・既定ではない）。explain-v06〜v11・p81 の鍵と v10／v11 の動きは main と同じ（テスト 668）
+  - PC の一式：`run_t95.py`（練習用 50 組・`local/t95/run/`・1 回だけ・`--check`・`--resume`・10 回ごとに `docker stats`）・`score_t95.py`（§7 の決め方を固定）・`score_t95.py --reread-t93`（4 回目の記録に §2・§3 だけ。指示書の表と比べる。費用 0）・`start_server.py --t95`（`--cache-ram 0`・`--ctx-checkpoints 0`）・`check_server.py --t95`・README「6 回目」。テスト 665〜674
+  - 判定表の確かめ `scripts/t95_table_check.py`：「はい」を弱めて強くなるのは行いの A3 だけ（10。補う→一部 もある）
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

@@ -12,7 +12,10 @@
 - 指示書92（下見の 2 回目）：質問のファイル（sha）と、質問の段だけの考える深さ（effort）を版の設定から渡す（explain-v11・explain-v11-low）。
   無ければ前のまま（質問 v0.1・推論先の設定の深さ。explain-v10）
 - 指示書94（試験用を PC で 1 回）：途中で止まったときに続きから流せるように、前に答えた求めの記録を渡せる（needs）。
-  渡した求めは聞き直さない。無ければ前のまま"""
+  渡した求めは聞き直さない。無ければ前のまま
+- 指示書95（質問 v0.3・規則 q95-v1・explain-v12）：規則の版は質問のファイル（sha）で決まる。q95-v1 のときは、組の質問の後に
+  機械の決まり M1〜M4・判定表の直しを当て、札が 同じ の組にだけ聞き直しの質問 R を別の 1 回で聞く（呼び出しの番号は「{id}.pair.r」）。
+  M1 の「相手の部品が関心の欄か」は、ファイルの offer_field（「関心」）から読む（AI には送らない）。v0.1・v0.2 は前のまま"""
 import hashlib
 import json
 import os
@@ -67,7 +70,7 @@ def run(pairs, endpoint, max_tokens, origin=None, clock=time.time, on_call=None,
     calls, needs, pairs_out, quotes = [], dict(needs or {}), [], {}
 
     def send(call, prompt, name):
-        r, rr = RN._call(endpoint, "label", call, prompt, max_tokens, origin, clock, schema={"name": name, "schema": QS.SCHEMAS[name]},
+        r, rr = RN._call(endpoint, "label", call, prompt, max_tokens, origin, clock, schema={"name": name, "schema": QS.schema(name)},
                          effort=effort)
         c = {"call": call, "schema": name, "max_tokens": max_tokens, **({"reasoning_effort": effort} if effort else {}), "prompt": prompt,
              "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(), "text": r.get("text"), "reasoning": r.get("reasoning"),
@@ -85,10 +88,13 @@ def run(pairs, endpoint, max_tokens, origin=None, clock=time.time, on_call=None,
             if on_need:
                 on_need(needs[nid])
         nd = needs[nid]
+        n0 = len(calls)
         pr, q = QS.ask_pair(send, f"{p['id']}.pair", nd, whole(p["need"]), whole(p["offer"]), gate=False,
-                            pr=QS.new_pair(id=p["id"], need_id=nid), sha=sha)
+                            pr=QS.new_pair(id=p["id"], need_id=nid), sha=sha, offer_interest=p.get("offer_field") == "関心")
         pr["quotes"] = q
-        pr["reasoning"] = calls[-1]["reasoning"] if pr["asked"] else None
+        pr["reasoning"] = calls[n0]["reasoning"] if pr["asked"] else None
+        if pr.get("r"):                                          # 聞き直しの質問 R の考えた文（q95-v1 だけ）
+            pr["r"]["reasoning"] = calls[n0 + 1]["reasoning"]
         pr["need_answers"], pr["need_demoted"], pr["machine_kind"] = nd["answers"], nd["demoted"], nd["machine_kind"]
         pr["held"] = QS.HOLD.get(pr["condition_flag"])           # 選ぶ段があれば渡さない組（r3 に選ぶ段は無い。記録だけ）
         pairs_out.append(pr)

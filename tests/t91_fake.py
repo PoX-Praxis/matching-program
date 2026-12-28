@@ -6,7 +6,8 @@
   形の失敗 json（JSON が崩れる）・missing（欄が欠ける）・value（答えの値が違う）・length（上限で止まる）・error（推論先の誤り）
   語句の間違い q_empty（空）・q_absent（原文に無い）・q_nooverlap（見る部分と重ならない）・q_short（短すぎる）・q_need（need_quote が原文に無い）
   語句の間違いを入れる回は、答えをすべて「はい」にする（下げるのが見えるように）
-  条件（追補1）c_no・c_unk：答えをすべて「はい」（語句は正しく写す）にして、C だけを「いいえ」「わからない」にする"""
+  条件（追補1）c_no・c_unk：答えをすべて「はい」（語句は正しく写す）にして、C だけを「いいえ」「わからない」にする
+- 指示書95 の聞き直しの質問 R：R_quote は求めの見る部分を写す（「はい」のとき）。r_no・r_yes・r_unk で R の答えを決められる"""
 import hashlib
 import json
 import os
@@ -22,6 +23,7 @@ from explain_pipeline import questions as QS  # noqa: E402
 FORM = ("json", "missing", "value", "length", "error")
 QUOTE = ("q_empty", "q_absent", "q_nooverlap", "q_short", "q_need")
 COND = {"c_no": QS.NO, "c_unk": QS.UNK}
+R_KINDS = {"r_no": QS.NO, "r_yes": QS.YES, "r_unk": QS.UNK}    # 指示書95 の R の答えを決める
 _H = (lambda s: int(hashlib.sha256(s.encode("utf-8")).hexdigest()[:8], 16))
 WEIGHTS = {"N1": (6, 2, 2), "N2": (3, 6, 1), "N3": (2, 6, 2), "C": (7, 2, 1)}   # はい・いいえ・わからない の重み（十のうち）
 WEIGHT_Q = (3, 5, 2)
@@ -84,10 +86,14 @@ def answer(prompt, kind=None):
         d[f] = QS.YES if (kind in QUOTE or kind in COND) else _pick(prompt + f, WEIGHTS.get(f, WEIGHT_Q))
         if kind in COND and f == "C":
             d[f] = COND[kind]
+        if kind in R_KINDS and f == "R":
+            d[f] = R_KINDS[kind]
     out = {}
     for f in p["fields"]:
         if f == "need_quote":
             out[f] = "架空の語句はどこにも無い" if kind == "q_need" else p["need_part"]
+        elif f == "R_quote":                                  # 指示書95：足りないものの語句は、求めの文から写す
+            out[f] = p["need_part"] if d.get("R") == QS.YES else ""
         elif f.endswith("_quote"):
             q = f[:-6]
             if d.get(q) != QS.YES:

@@ -124,8 +124,9 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
         for pid, _dname, x, _y in PR.LABEL_DIRS:
             def send(cid, prompt, name, _pid=pid):
                 r, rr = _call(endpoint, "label", cid, prompt, question_max_tokens or max_tokens, origin, clock,
-                              schema={"name": name, "schema": QS.SCHEMAS[name]}, effort=question_effort)
-                rr["question"] = {"dir": _pid, "kind": "need" if re.search(r"\.n\d+$", cid) else "pair", "schema": name}
+                              schema={"name": name, "schema": QS.schema(name)}, effort=question_effort)
+                rr["question"] = {"dir": _pid, "kind": "need" if re.search(r"\.n\d+$", cid) else "r" if cid.endswith(".r") else "pair",
+                                  "schema": name}
                 rec["requests"].append(rr)
                 out["label"][cid] = {"text": r.get("text"), "reasoning": r.get("reasoning")}
                 return r, rr
@@ -238,7 +239,9 @@ def _questions_record(qres, labels, atoms, F, META, sha=None):
                 n += 1
     out = QS.summarize(qres, n)
     out["by_direction"] = {pid: r["counts"] for pid, r in qres.items()}
-    out["rules"], out["schemas_sha256"], out["prompt_sha256"] = QS.RULES_VERSION, QS.SCHEMAS_SHA256, sha or QS.SHA256
+    out["rules"], out["schemas_sha256"], out["prompt_sha256"] = QS.rules_of(sha), QS.SCHEMAS_SHA256, sha or QS.SHA256
+    if QS.rules_of(sha) == QS.RULES_V95:                                   # 指示書95：聞き直しの質問 R の答えの形
+        out["schemas_r_sha256"] = QS.SCHEMAS_R_SHA256
     return out
 
 

@@ -18,7 +18,16 @@ v0.2 の求めの例（節「EX 求め」）は、N1〜N3 をすべて聞くと�
 - 形の失敗（§4-4）：その組だけ「わからない（形の失敗）」。向きの中で形の失敗が送った回数の 1 割を超えたら、その向きを止める
 - 組の質問は、AI の答えのままの種類で選ぶ（確かめで種類が狭まっても、狭まった種類の質問は聞いた中にある）
 
-記録（数・番号・答えの語だけ）と、文（プロンプト・写した語句）は分けて返す。文は outputs にだけ入れる。"""
+記録（数・番号・答えの語だけ）と、文（プロンプト・写した語句）は分けて返す。文は outputs にだけ入れる。
+
+指示書95（規則の版 q95-v1・質問 v0.3・explain-v12）：規則の版は質問のファイルで決まる（rules_of。v0.1・v0.2 は q91-v2 のまま）。
+q95-v1 のときだけ、組の質問の答えを読んだ後・判定表の前に、次を当てる（どれも札を弱くするほうにだけ。AI の答えも残す）
+- 機械の決まり M1〜M4（machine_rules）：答えを「いいえ」にする。変えた答えと決まりは組の記録の ruled に残す
+- 判定表の直し（decide95）：求めが行いのとき、A3 が「はい」なら、A1・A2 が「はい」でも 補う
+- 聞き直しの質問 R（ask_r）：上の後の札が 同じ の組にだけ、別の 1 回で聞く（節 R・EX R を PAIR の節の形に入れる）。
+  いいえ → 同じ／はい・わからない・形の失敗 → 一部（理由 R）。写した語句は求めの文にあるかを確かめて記録だけ（同じには戻さない）
+- 組の記録に、決まりを入れない札（label_model_norules：q91-v2 の判定表・AI の答えのまま）と、R の前の札（label_model_pre_r・
+  label_pre_r）も残す。q91-v2 の記録は前と一字同じ（足す欄は q95-v1 のときだけ）"""
 import hashlib
 import json
 import os
@@ -34,9 +43,23 @@ FILE = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v0.1.txt")
 SHA256 = "acb05d68bcf5d4056123d4658198219d02bc281fa4a69e35af73fb2403a1b153"   # 指示書91 の質問の文（直さない）
 FILE_V02 = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v0.2.txt")
 SHA256_V02 = "9d48f1408aa80382cdf6f7d6f38ce781bf619d095d34fa10fb673dee3b2e46ed"   # 指示書92 の質問 v0.2（直さない）
-FILES = {SHA256: FILE, SHA256_V02: FILE_V02}                     # 質問のファイル（sha256 → ファイル）
-NEED_EXAMPLES = "EX 求め"         # 求めの例の節（v0.2 だけ。N1〜N3 をすべて聞くときだけ足す）
+FILE_V03 = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v0.3.txt")
+SHA256_V03 = "05866b85311635ef3a9899276877324b66911e0781f3be7cd71bcb23a8523637"   # 指示書95 の質問 v0.3（v0.2 ＋ 節 R・EX R。直さない）
+FILES = {SHA256: FILE, SHA256_V02: FILE_V02, SHA256_V03: FILE_V03}   # 質問のファイル（sha256 → ファイル）
+NEED_EXAMPLES = "EX 求め"         # 求めの例の節（v0.2・v0.3。N1〜N3 をすべて聞くときだけ足す）
 RULES_VERSION = "q91-v2"          # 語句の確かめ・判定表・形の確かめ・先に外す・条件の印の規則の版（版の鍵に入る。v2 は追補1）
+RULES_V95 = "q95-v1"              # 指示書95：q91-v2 ＋ 機械の決まり M1〜M4・判定表の直し・聞き直しの質問 R
+RULES_OF = {SHA256: RULES_VERSION, SHA256_V02: RULES_VERSION, SHA256_V03: RULES_V95}   # 質問のファイル → 規則の版
+RULES = (RULES_VERSION, RULES_V95)
+# 機械の決まり（指示書95 §2）。語の一覧は指示書の文に書いたものだけ（練習用に合わせて増やさない）
+INTEREST_WORDS = ("関心", "興味")                               # M1・M2
+LIKE_WORDS = ("好き", "趣味", "得意", "詳し", "くわし")          # M2・M3
+INTRO_END = re.compile(r"紹介(?:できる|できます|する|します)[。．.！!]?$")   # M4：見る部分がこれで終わる
+INTRO_NEED = ("紹介", "つなぐ", "つなげる")                       # M4：求めにこれがあれば当てない
+INTRO_Q = ("A1", "A2", "B1", "B2")                               # M4 で「いいえ」にする質問（A3 はそのまま）
+R_FIELDS = ["R_quote", "R"]                                      # 聞き直しの質問 R の答えの形（指示書95 §4）
+R_SCHEMA = "q_r"
+R_LABEL = {"いいえ": "same_kind", "はい": "partial", "わからない": "partial"}   # R の答え → 札（形の失敗も一部）
 
 YES, NO, UNK = "はい", "いいえ", "わからない"
 ANSWERS = (YES, NO, UNK)
@@ -121,10 +144,31 @@ def _all_schemas():
 
 SCHEMAS = _all_schemas()          # 種類ごと・C の有り無しで別のスキーマ（§3-4）。欄の並びは、質問ごとに語句が先・答えが後
 SCHEMAS_SHA256 = hashlib.sha256(json.dumps(SCHEMAS, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+# 聞き直しの質問 R（指示書95）の答えの形は別に置く（SCHEMAS と SCHEMAS_SHA256 は前のまま＝explain-v10・v11 の鍵は変わらない）
+SCHEMAS_R = {R_SCHEMA: _schema(R_FIELDS)}
+SCHEMAS_R_SHA256 = hashlib.sha256(json.dumps(SCHEMAS_R, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def rules_of(sha=None):
+    """質問のファイル（sha256）の規則の版。None は v0.1（q91-v2）。知らない sha なら ValueError。"""
+    sha = sha or SHA256
+    if sha not in RULES_OF:
+        raise ValueError("知らない質問のプロンプト")
+    return RULES_OF[sha]
+
+
+def schema(name):
+    """答えの形の名前 → JSON スキーマ（SCHEMAS と、q95-v1 の R）。"""
+    return SCHEMAS[name] if name in SCHEMAS else SCHEMAS_R[name]
+
+
+def schema_names(rules=RULES_VERSION):
+    """その規則の版で使う答えの形の名前（q91-v2 は SCHEMAS だけ、q95-v1 は R も）。"""
+    return list(SCHEMAS) + (list(SCHEMAS_R) if rules == RULES_V95 else [])
 
 
 def schema_sha256(name):
-    return hashlib.sha256(json.dumps(SCHEMAS[name], ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return hashlib.sha256(json.dumps(schema(name), ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
 def need_prompt(sentence, part, n3_only, sha=SHA256):
@@ -142,6 +186,13 @@ def pair_prompt(need_sentence, need_part, offer_sentence, offer_part, kind, with
     return _fill(s["PAIR"], {"NEED_SENTENCE": need_sentence, "NEED_PART": need_part, "OFFER_SENTENCE": offer_sentence,
                              "OFFER_PART": offer_part, "QUESTIONS": "\n".join(s[q] for q in qs), "EXAMPLES": s["EX " + kind],
                              "FORMAT": fmt(pair_fields(kind, with_c))})
+
+
+def r_prompt(need_sentence, need_part, offer_sentence, offer_part, sha=SHA256_V03):
+    """聞き直しの質問 R のプロンプト（指示書95 §4）：PAIR の節の形に、質問 R・例 EX R・答えの形 R_quote・R を入れる。"""
+    s = sections(sha)
+    return _fill(s["PAIR"], {"NEED_SENTENCE": need_sentence, "NEED_PART": need_part, "OFFER_SENTENCE": offer_sentence,
+                             "OFFER_PART": offer_part, "QUESTIONS": s["R"], "EXAMPLES": s["EX R"], "FORMAT": fmt(R_FIELDS)})
 
 
 # ── 部品の一文 ────────────────────────────────────────────────────────────────────
@@ -272,6 +323,45 @@ def decide(kind, ans):
     return label, None, detail
 
 
+def decide95(kind, ans):
+    """判定表 q95-v1（指示書95 §3）：q91-v2 の判定表に 1 つ足す。求めが行いのとき、A3 が「はい」なら、A1・A2 が「はい」でも 補う
+    （食い違ったら弱いほうに合わせる）。両方・ほかの順番は変えない。返り値は decide と同じ形。"""
+    if kind == "行い" and ans.get("A3") == YES:
+        return "relational", None, "A3"
+    return decide(kind, ans)
+
+
+def machine_rules(kind, raw, need_part, offer_part, offer_interest):
+    """機械の決まり M1〜M4（指示書95 §2・q95-v1）。AI の答えを読んだ後、判定表の前に当てる。答えを「いいえ」にするだけ。
+    kind: 聞いた種類（AI の答えのままの種類）。raw: {質問: 答え}。need_part・offer_part: 求め・相手の見る部分。
+    offer_interest: 相手の部品が関心の欄か（r3 は offer_field、本番は部品の種類。AI には送らない）。
+    返り値: (決まりの後の答え, {質問: {"ai", "to", "rules"}}＝変えた質問だけ)。"""
+    part, need = norm(offer_part), norm(need_part)
+    has_interest = any(w in part for w in INTEREST_WORDS)
+    has_like = any(w in part for w in LIKE_WORDS)
+    hits = {}
+
+    def no(q, rule):
+        if q in raw:
+            hits.setdefault(q, []).append(rule)
+
+    if kind == "関心" and not offer_interest and not has_interest:      # M1
+        no("I1", "M1")
+    if has_like and not has_interest:                                    # M2
+        no("I1", "M2")
+    if not has_like:                                                     # M3
+        no("I3", "M3")
+    if INTRO_END.search(part) and not any(w in need for w in INTRO_NEED):   # M4
+        for q in INTRO_Q:
+            no(q, "M4")
+    out, changed = dict(raw), {}
+    for q, rules in hits.items():
+        if raw[q] != NO:
+            changed[q] = {"ai": raw[q], "to": NO, "rules": rules}
+            out[q] = NO
+    return out, changed
+
+
 def condition_flag(label, c, clash=False):
     """条件の印（追補1 §2）。label: 判定表のラベル。c: C の答え（聞かないときは None か「はい」）。
     clash: 今の機械の条件の確かめ（cond_clash）が当たったか。印はつながりのあるラベル（FLAG_LINKS）のときだけ、ほかは「なし」。"""
@@ -328,11 +418,52 @@ def new_pair(**kw):
             "prompt_tokens": 0, "completion_tokens": 0, "seconds": None}
 
 
-def ask_pair(send, call, nd, nu, ou, gate=False, pr=None, sha=SHA256):
+def ask_pair(send, call, nd, nu, ou, gate=False, pr=None, sha=SHA256, offer_interest=False):
     """組の質問を 1 回（§3・§4）。先に外す・語句の確かめ・判定表・今の機械の確かめ・条件の印（追補1）を含む。
     nd: 求めの記録（ask_need）。nu・ou: 求め・相手の一文と見る部分（unit の形）。先に外す・条件の確かめは見る部分（part）で見る。
     gate: 関門（§1）が相手の部品の引用に当たるか（当たれば、確かめの後のラベルを わからない に下げる）。
-    pr: 組の記録（new_pair）。sha: 質問のファイル。返り値: (組の記録, 写した語句 か None)。聞かない組では send を呼ばない。"""
+    pr: 組の記録（new_pair）。sha: 質問のファイル（規則の版も、これで決まる）。返り値: (組の記録, 写した語句 か None)。
+    聞かない組では send を呼ばない。offer_interest：相手の部品が関心の欄か（q95-v1 の M1 だけが使う。AI には送らない）。
+    q95-v1：判定表の後の札（AI の答えのまま・確かめの後のどちらか）が 同じ なら、聞き直しの質問 R を別の 1 回で聞く（呼び出しの番号は call＋「.r」）。"""
+    rules = rules_of(sha)
+    pr, quotes = _ask_pair(send, call, nd, nu, ou, gate, pr, sha, offer_interest, rules)
+    if rules != RULES_V95:
+        return pr, quotes
+    for k, v in (("label_model_norules", pr["label_model"]), ("detail_model_norules", pr["detail_model"]), ("ruled", {}),
+                 ("table_fix_model", False), ("table_fix", False)):
+        pr.setdefault(k, v)
+    pr["label_model_pre_r"], pr["label_pre_r"] = pr["label_model"], pr["label"]
+    pr["r"] = None
+    if "same_kind" in (pr["label_model"], pr["label"]):
+        rec, q = ask_r(send, call + ".r", nu, ou, sha)
+        pr["r"] = rec
+        lab = "partial" if rec["fail"] else R_LABEL[rec["answer"]]
+        if lab == "partial":
+            why = "形の失敗" if rec["fail"] else rec["answer"]
+            if pr["label_model"] == "same_kind":
+                pr.update(label_model="partial", reason_model="R", detail_model=f"R（{why}）")
+            if pr["label"] == "same_kind":
+                pr.update(label="partial", reason="R", detail=f"R（{why}）")
+        if q is not None:
+            quotes = {**(quotes or {}), **q}
+    return pr, quotes
+
+
+def ask_r(send, call, nu, ou, sha=SHA256_V03):
+    """聞き直しの質問 R を 1 回（指示書95 §4）。返り値: (R の記録, 写した語句 か None)。
+    記録：answer（はい・いいえ・わからない。形の失敗なら None）・fail・quote_fail（「はい」のとき、写した語句が求めの文にあるか）。"""
+    r, rr = send(call, r_prompt(nu["sentence"], nu["part"], ou["sentence"], ou["part"], sha), R_SCHEMA)
+    why, ans = read(r, R_FIELDS)
+    rec = {"asked": True, "call": call, "schema": R_SCHEMA, "fail": why, "answer": None, "quote_fail": None, **_tokens(rr)}
+    if why:
+        return rec, None
+    rec["answer"] = ans["R"]
+    if ans["R"] == YES:
+        rec["quote_fail"] = check_quote(ans["R_quote"], nu, overlap=False)
+    return rec, {"R_quote": ans["R_quote"]}
+
+
+def _ask_pair(send, call, nd, nu, ou, gate, pr, sha, offer_interest, rules):
     pr = pr if pr is not None else new_pair()
     pr["kind_raw"], pr["kind"] = nd["kind_raw"], nd["kind"]
 
@@ -365,7 +496,15 @@ def ask_pair(send, call, nd, nu, ou, gate=False, pr=None, sha=SHA256):
     raw = {q: ans[q] for q in KIND_Q[kind]}
     c = ans["C"] if with_c else None                          # C を聞かないときは印が「なし」（追補1。前は機械が「はい」）
     pr["answers"] = {**raw, "C": c if with_c else "機械"}
-    lm, rm, dm = decide(kind, raw)
+    table = decide
+    adj = raw
+    if rules == RULES_V95:                                    # 指示書95：機械の決まり → 判定表の直し（AI の答えは answers に残す）
+        table = decide95
+        adj, pr["ruled"] = machine_rules(kind, raw, nu["part"], ou["part"], offer_interest)
+        nm = decide(kind, raw)                               # 決まりを入れない札（q91-v2 の判定表・AI の答えのまま）
+        pr["label_model_norules"], pr["detail_model_norules"] = nm[0], nm[2]
+        pr["table_fix_model"] = decide(kind, adj)[0] != decide95(kind, adj)[0]
+    lm, rm, dm = table(kind, adj)
     pr.update(label_model=lm, reason_model=rm, detail_model=dm, condition_flag_model=condition_flag(lm, c))
     # 確かめの後：語句の確かめ（§4-2）→ 判定表 → 今の機械の確かめ（§4-3 の 5）→ 条件の印（追補1）
     pr["need_quote_fail"] = check_quote(ans["need_quote"], nu, overlap=False)
@@ -377,8 +516,10 @@ def ask_pair(send, call, nd, nu, ou, gate=False, pr=None, sha=SHA256):
     if nd["kind"] == KIND_UNKNOWN:
         pr.update(label="unclear", reason="語句の確かめ", detail="求めの種類")
     else:
-        chk = {q: (UNK if q in pr["demoted"] else v) for q, v in raw.items()}
-        lc, rc, dc = decide(nd["kind"], chk)
+        chk = {q: (UNK if q in pr["demoted"] and v == YES else v) for q, v in adj.items()}   # 「はい」のままの答えだけを下げる
+        lc, rc, dc = table(nd["kind"], chk)
+        if rules == RULES_V95:
+            pr["table_fix"] = decide(nd["kind"], chk)[0] != lc
         if lc == "unclear" and rc == "AI の答え" and any(q in pr["demoted"] for q in KIND_Q[nd["kind"]]):
             rc = "語句の確かめ"
         if lc not in ("unclear", "irrelevant"):
@@ -417,7 +558,7 @@ def ask_direction(send, pid, x, order, cands, atoms, F, META, sha=SHA256):
             pairs[cid] = pr
             continue
         pr, q = ask_pair(send, f"{pid}.{cid}", needs[L["id"]], unit(L, F), unit(R, F),
-                         gate=bool(R["kind"] in ("力", "関心") and R["exclude"]), pr=pr, sha=sha)
+                         gate=bool(R["kind"] in ("力", "関心") and R["exclude"]), pr=pr, sha=sha, offer_interest=R["kind"] == "関心")
         if q is not None:
             texts["pairs"][pr["call"]] = q
         pairs[cid] = pr
@@ -429,8 +570,9 @@ def ask_direction(send, pid, x, order, cands, atoms, F, META, sha=SHA256):
 def direction_counts(needs, pairs, negation_only=0):
     """向きの数：送った回数・形の失敗（理由ごと）・止めるか（§4-4：形の失敗が送った回数の 1 割を超えたら止める）。"""
     fails = {k: 0 for k in FORM_FAILS}
-    sent = len(needs) + sum(1 for pr in pairs.values() if pr["asked"])
-    for r in list(needs.values()) + [pr for pr in pairs.values() if pr["asked"]]:
+    rs = [pr["r"] for pr in pairs.values() if (pr.get("r") or {}).get("asked")]    # 聞き直しの質問 R（q95-v1 だけ）
+    sent = len(needs) + sum(1 for pr in pairs.values() if pr["asked"]) + len(rs)
+    for r in list(needs.values()) + [pr for pr in pairs.values() if pr["asked"]] + rs:
         if r["fail"]:
             fails[r["fail"]] += 1
     nfail = sum(fails.values())
@@ -504,7 +646,20 @@ def summarize(res_by_dir, passed_field):
                         out["yes_demoted"] += 1
                         if pr["demoted"][q] != "need_quote":
                             out["quote_fails"][pr["demoted"][q]] += 1
-    out["calls"]["total"] = out["calls"]["need"] + out["calls"]["pair"]
+    q95 = [pr for res in res_by_dir.values() for pr in res["pairs"].values() if "label_model_pre_r" in pr]
+    if q95:                                                    # 指示書95（q95-v1）のときだけ足す（q91-v2 の数は前と同じ形）
+        rs = [pr["r"] for pr in q95 if pr.get("r")]
+        out["calls"]["r"] = len(rs)
+        for r in rs:
+            out["prompt_tokens"] += r["prompt_tokens"]
+            out["completion_tokens"] += r["completion_tokens"]
+        out["q95"] = {"r_asked": len(rs), "r_answers": dict(sorted(Counter(r["answer"] or "形の失敗" for r in rs).items())),
+                      "r_quote_fails": dict(sorted(Counter(r["quote_fail"] for r in rs if r["quote_fail"]).items())),
+                      "ruled": dict(sorted(Counter(x for pr in q95 for v in pr["ruled"].values() for x in v["rules"]).items())),
+                      "table_fix_model": sum(1 for pr in q95 if pr["table_fix_model"]),
+                      "labels_model_norules": dict(sorted(Counter(pr["label_model_norules"] for pr in q95).items(), key=lambda kv: str(kv[0]))),
+                      "labels_model_pre_r": dict(sorted(Counter(pr["label_model_pre_r"] for pr in q95).items(), key=lambda kv: str(kv[0])))}
+    out["calls"]["total"] = out["calls"]["need"] + out["calls"]["pair"] + out["calls"].get("r", 0)
     yes_all = out["yes"] + out["need_yes"]
     out["yes_demoted_share"] = round((out["yes_demoted"] + out["need_yes_demoted"]) / yes_all, 4) if yes_all else None
     for key in ("condition_flags_model", "condition_flags"):

@@ -433,7 +433,7 @@ def test_t719_v16_version_and_others_same_as_main(monkeypatch):
         c = _cfg(v)
         assert RT.version_key(c, X.SCHEMA_VERSION, X.RELATION_RULE_VERSION) == k
         assert RT.display(c) is None and "display" not in RT.version_record(c, "local_http")
-    assert set(RT.VERSIONS) == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14", "explain-v15", "explain-v16"}
+    assert set(RT.VERSIONS) - {"explain-v17"} == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14", "explain-v15", "explain-v16"}   # v17 は test_t101
     assert RT.write(cfg) == WR.W100 == "w100-v1" and RT.display(cfg) == "d100-v1" and WR.WRITE_VERSIONS == ("w99-v1", "w100-v1")
     rec = RT.version_record(cfg, "local_http")
     assert rec["display"] == "d100-v1" and rec["write"] == {"rules": "w100-v1", "prompt_sha256": WR.SHA256,

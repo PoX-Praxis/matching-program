@@ -2721,8 +2721,16 @@ def _approved_view(me, other, row):
     # 見る人の側を先に（報告74 の確認 7）: 申請者には申請者の目的の側を、受けた人には受けた人の目的の側を先に。
     # 保存した表示を並べ直すだけ（文は変えない）。並べ直せない形は保存した形のまま
     body = row["symbolic_html"]
-    body = X_explanation.side_layout(body, first="main" if reader == "viewer" else "rev") or body
-    if sup:
+    if X_explanation.is_d101(body):
+        # 指示書101 §4: d101-v1 の表示は、側の順が保存した表示で決まっている（並べ直さない）。補足は「この説明について」の前に。
+        # 読む人は「あなた」（受けた人も。personalize が印で見分ける）
+        sup = X_explanation.supplements_html([{"by": "viewer" if s["from"] == applicant else "target", "text": s["text"],
+                                               "at": (s["at"] or "")[:10]} for s in row["supplements"]], d101=True)
+        if sup:
+            body = body.replace(X_explanation.D101_ABOUT, sup + X_explanation.D101_ABOUT, 1)
+    else:
+        body = X_explanation.side_layout(body, first="main" if reader == "viewer" else "rev") or body
+    if sup and not X_explanation.is_d101(body):
         body = body.replace('<p class="ex-foot">', sup + '<p class="ex-foot">', 1)
     body = body.replace(X_explanation.SUPPLEMENT_BUTTON, "")       # 承認の後の表示に「補足する」は置かない（補足は承認・見送りのとき）
     return {"status": "approved", "html": X_explanation.personalize(body, reader, names),
@@ -3289,8 +3297,11 @@ def explanation_incoming_route():
     names = _explanation_names(other, me)
     # 指示書74 §1-2〜§1-4: 保存した表示を切り分けて、受けた人の目的の側を先に並べ直す（文は保存したまま・再生成しない）。
     # 根拠は閉じて出す。指示書74 より前に保存した申請は、前の形（根拠を開いた形）のまま
-    return jsonify({"status": "ok", "html": X_explanation.incoming_html(row["symbolic_html"], names),
-                    "applicant_name": names["viewer"]}), 200
+    out = {"status": "ok", "html": X_explanation.incoming_html(row["symbolic_html"], names), "applicant_name": names["viewer"]}
+    if X_explanation.is_d101(row["symbolic_html"]):
+        # 指示書101 §3: 保存した表示が d101-v1 のときだけ、画面3 を新しい形にする（説明のほかの文も返す）。ほかの申請は前のまま
+        out.update({"layout": X_explanation.D101_VERSION, "screen3": X_explanation.screen3_texts(names)})
+    return jsonify(out), 200
 
 
 @app.post("/api/explanations/supplement")

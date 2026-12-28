@@ -523,11 +523,14 @@ def test_t697_no_texts_on_console_no_numbers_on_screens(tmp_path, monkeypatch, c
 # ── 698 ─────────────────────────────────────────────────────────────────────────
 def _components(explanation=True):
     """本番の画面の部品の sha256。explanation=False は templates/ だけ（指示書100 で src/explanation.py に表示の規則 d100-v1 の
-    切り替えを足した。切のときの表示が main と 1 バイトも同じことは test_t100 の 716 で確かめる）。"""
+    切り替えを足した。切のときの表示が main と 1 バイトも同じことは test_t100 の 716 で確かめる）。
+    指示書101 で inbox.html・_explanation.html に足した塊（d101-v1 のときだけ当たる）は、外してから数える（tests/t101_revert.py）。"""
+    import t101_revert as R101
     files = (["src/explanation.py"] if explanation else []) + sorted(subprocess.run(["git", "ls-files", "templates/"], cwd=ROOT, capture_output=True, text=True).stdout.split())
     h = hashlib.sha256()
     for f in files:
-        h.update(f.encode() + b"\0" + hashlib.sha256(open(os.path.join(ROOT, f), "rb").read()).hexdigest().encode() + b"\n")
+        d = R101.reverted_sha256(f) if f in R101.MAIN_SHA256 else hashlib.sha256(open(os.path.join(ROOT, f), "rb").read()).hexdigest()
+        h.update(f.encode() + b"\0" + d.encode() + b"\n")
     return len(files), h.hexdigest()
 
 
@@ -535,7 +538,7 @@ def test_t698_keys_and_components_same_as_main(tmp_path, monkeypatch):
     import explanation as X
     for v, k in {**KEYS_MAIN, "explain-v12": KEY_V12, "explain-v13": KEY_V13, "explain-v14": KEY_V14}.items():
         assert RT.version_key(RT.load(env={}, version=v), X.SCHEMA_VERSION, X.RELATION_RULE_VERSION) == k
-    assert set(RT.VERSIONS) - {"explain-v15", "explain-v16"} == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14"}   # v15・v16 は test_t99・test_t100
+    assert set(RT.VERSIONS) - {"explain-v15", "explain-v16", "explain-v17"} == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14"}   # v15・v16・v17 は test_t99・test_t100・test_t101
     assert _components(False) == (23, TEMPLATES_MAIN)                                 # 本番の画面のテンプレートは main と同じ（表示は test_t100 の 716）
     before = {k: getattr(X, k) for k in ("render_symbolic", "personalize", "incoming_html", "check", "render", "STATE_TEXT")}
     st = copy.deepcopy(X.STATE_TEXT)

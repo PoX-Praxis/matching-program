@@ -222,6 +222,87 @@ def _d100():
         return False
 
 
+# 表示の規則 d101-v1（指示書101）。二人の文を枠の中で上下に並べて見せる。切り替えの形は d100-v1 と同じ：説明の流れの入口
+# （src/explain_service.py）が、いまの版の設定に `[pipeline] display = "d101-v1"` があるときだけ入れる。無ければ前のまま。
+# 保存する記号のままの HTML には印 D101_MARK を付け、並べ直す道（side_layout・incoming_html・承認の後の表示）は、いまの切り替えでは
+# なくこの印で見分ける（前に保存した表示は前の形のまま・描き直さない）。d100-v1 の e（出なかった側も隠さない）を含む
+DISPLAY_D101 = None
+D101_VERSION = "d101-v1"
+D101_MARK = "<!--ex:d101-->"
+D101_READ = "<!--ex:d101:read-->"          # 画面3 だけ、注意の一文の後に「〇〇さんも、申請の前に…」を入れる所
+D101_BELOW = "<!--ex:d101:below-->"        # 画面3 だけ「気になることは、下の欄で尋ねられます。」を入れる所（説明の全体で一度）
+D101_ABOUT = '<details class="ex-about">'  # 「この説明について」の始まり（承認の後の補足は、この前に入れる）
+D101_YOU, D101_THEM = "ex-you", "ex-them"  # 色を人で決める（あなた＝--band-main・相手＝--band-rev）。記号 ⟦cV⟧・⟦cT⟧ を置き換える
+_CV, _CT = "⟦cV⟧", "⟦cT⟧"
+_BELOW_SLOT = "⟦below⟧"                     # 描く途中の印（利用者の文の ⟦ は文字の参照にするので、当たらない）
+_D101_SYM = re.compile("⟦(c?)([VT])⟧")
+D101_TEXT = {
+    "note": "AI が、二人のプロフィールを読み比べた結果です。まちがえることがあります。",
+    "read": "{v}も、申請の前にこの内容を読んでいます。",
+    "side": "{n}の求めと、{o}",
+    "goal": "目的：{title}",
+    "label": "{who}の「{field}」",
+    "mid": {"role": "AI は、近い内容と読みました", "resource": "AI は、求めに役立つものと読みました",
+            "interest": "AI は、関心が近いと読みました"},
+    "full": "全文を見る",
+    "none_frame": "{o}のプロフィールには、近い内容を見つけられませんでした。",
+    "none_line": "近い内容を見つけられませんでした。",
+    "more_frame": "ほかの相手像も見る",
+    "more_line": "必要としている相手を見る",
+    "not_mismatch": "合わないという意味ではありません。書いていないだけかもしれません。",
+    "below": "気になることは、下の欄で尋ねられます。",
+    "about": "この説明について",
+    "about_lead": "「必要としている相手」と「力になれること」は、それぞれの話をもとに AI がまとめ、プロフィールに載っている文です。",
+    "about_meaning": "AI が書いた説明",
+    "about_unknown": "分からないこと",
+    "about_ask": "つながった後に尋ねること",
+    "about_last": "並び順は近さの順ではありません。機械の確かめは正しさを保証しません。",
+}
+D101_NEED_FIELD, D101_PURPOSE_FIELD = "必要としている相手", "目的"
+# 画面3（申請を受けた人の詳細の画面）の、説明のほかの部分（指示書101 §3）。保存した表示が d101-v1 のときだけ使う
+D101_SCREEN3 = {
+    "title": "{v}から、つながりの申請が届きました",
+    "profile": "{v}のプロフィール",
+    "ask_head": "{v}に尋ねる・伝える",
+    "ask_note": "二人だけが読めます。送っても、承認したことにはなりません。",
+    "ask_placeholder": "違っている点や、聞きたいこと",
+    "decide_head": "どうするかは、あなたが決めてください",
+    "approve_label": "承認すると",
+    "approve_text": "接続が成立し、メッセージを送り合えるようになります。つながったことは、ほかの人にも公開され、記録に残ります。",
+    "decline_label": "見送ると",
+    "decline_text": "{v}に伝わり、ここでのやり取りは消えます。どちらかがプロフィールを作り直すまで、申請し直せません。",
+    "check": "AI の読み比べと、分からない所を読みました",
+    "approve": "承認する",
+    "decline": "見送る",
+    # 見送りの確認（1 回）と任意の補足（400 字）は、今の受信箱の文のまま
+    "decline_confirm": "見送ると相手に伝わります。元に戻せません",
+    "decline_note": "見送りに添える補足（任意・400 字まで）。申請した人に一度だけ届けて、消します。承認までのやり取りは消えます。",
+    "decline_go": "見送る",
+    "decline_cancel": "やめる",
+}
+
+
+def _d101():
+    f = DISPLAY_D101
+    if f is None:
+        return False
+    try:
+        return bool(f())
+    except Exception:  # noqa: BLE001 — 版が読めないときは前のまま
+        return False
+
+
+def is_d101(symbolic_html):
+    """保存した記号のままの HTML が d101-v1 の形か（印で見分ける。いまの切り替えには依らない）。"""
+    return bool(symbolic_html) and D101_MARK in symbolic_html
+
+
+def screen3_texts(names):
+    """画面3 の説明のほかの文（指示書101 §3）。申請した人の名前（names["viewer"]）を入れた、ただの文（HTML ではない。画面がエスケープする）。"""
+    v = f"{names['viewer']} さん"
+    return {k: t.format(v=v) for k, t in D101_SCREEN3.items()}
+
+
 # 決まった表層の形（指示書86 §2-5）：「〜ではなく」「〜でなく」で終わる句。意味の判断はせず、形だけで見る
 # （今ある機械の検出は節の述語の否定だけを見るので、この形を外せなかった。報告85）
 NEG_SURFACE = re.compile(r"(?:ではなく|でなく)[、，,。．\s]*$")
@@ -436,17 +517,19 @@ def _purpose_state(p, d100=False):
     return "unknown" if facts else None
 
 
-def _fact_items(p, o, src):
+def _fact_items(p, o, src, esc=None):
     """「文からは分からないこと」の行（v0.7 §15-3。事実だけ）。欠かせない要素（missing_must）を先に、頭に印を付ける。
-    句は、分からないことの句があればそれ、無ければ必要の文（引用の原文）。同じ要素は 1 回だけ。"""
+    句は、分からないことの句があればそれ、無ければ必要の文（引用の原文）。同じ要素は 1 回だけ。
+    esc：文のエスケープ（d101-v1 は ⟦ ⟧ も文字の参照にする）。無ければ前のまま。"""
+    esc = esc or _e
     unk = {u["need_ref"]: u["need_quote"] for u in p["unknown"]}
     items = []
     for m in p["missing_must"]:
         q = unk.get(m) or src.get(m) or _elem_key(m)
-        items.append(MUST_PREFIX + FACT_TEXT.format(quote=_e(q), who=o))
+        items.append(MUST_PREFIX + FACT_TEXT.format(quote=esc(q), who=o))
     for u in p["unknown"]:
         if u["need_ref"] not in p["missing_must"]:
-            items.append(FACT_TEXT.format(quote=_e(u["need_quote"]), who=o))
+            items.append(FACT_TEXT.format(quote=esc(u["need_quote"]), who=o))
     return items
 
 
@@ -571,6 +654,211 @@ def viewer_has_purposes(card):
     return ((card.get("as_of") or {}).get("viewer") or {}).get("necessity") is not None
 
 
+# ── 表示の規則 d101-v1 の描き方（指示書101 §2）。画面1・画面3・承認の後の表示で同じ部品 ──────────────────────────────
+# 呼び方は記号のまま（⟦V⟧＝申請した人・⟦T⟧＝受けた人）。色の印も記号（⟦cV⟧・⟦cT⟧）にして、読む人に合わせて置き換える。
+# 利用者の文は ⟦ ⟧ も文字の参照にする（文の中の記号が呼び方の置き換えに当たらない）
+def _t(s):
+    return _e(s).replace("⟦", "&#x27E6;").replace("⟧", "&#x27E7;")
+
+
+_SENT_END = "。！？!?"
+_SENT_CLOSE = "」』）)】"
+
+
+def sentence_of(text, quote):
+    """引用の句を含む元の一文（省かない）と、原文がそれより長いか。句が見つからなければ最初の一文。
+    一文の区切りは「。！？!?」と改行（区切りの後の閉じかっこは一文に入れる）。"""
+    text = str(text or "")
+    i = text.find(quote) if quote else -1
+    if i < 0:
+        i, quote = 0, ""
+    s = i
+    while s > 0 and text[s - 1] not in _SENT_END and text[s - 1] != "\n":
+        s -= 1
+    e = i + len(quote)
+    if not (quote and quote[-1] in _SENT_END):
+        while e < len(text) and text[e] not in _SENT_END and text[e] != "\n":
+            e += 1
+        if e < len(text) and text[e] in _SENT_END:
+            e += 1
+    while e < len(text) and text[e] in _SENT_CLOSE:
+        e += 1
+    one = text[s:e].strip()
+    return one, one != text.strip()
+
+
+def _d101_text(text, quote):
+    """枠の文：引用の句を含む元の一文。原文がそれより長いときは「全文を見る」（押すと開く）。"""
+    one, longer = sentence_of(text, quote)
+    out = f'<p class="ex-fr-s">{_t(one)}</p>'
+    if longer:
+        out += (f'<details class="ex-full"><summary>{D101_TEXT["full"]}</summary>'
+                f'<p class="ex-full-s">{_t(str(text).strip())}</p></details>')
+    return out
+
+
+def _d101_need_field(need_ref, purpose_ref):
+    """求めの欄の名前。求めの元が目的の文なら「目的」、必要の欄なら「必要としている相手」、ほか（縛られているもの）は欄の名前。"""
+    if need_ref == purpose_ref:
+        return D101_PURPOSE_FIELD
+    _side, kind, _rest = _side_parts(need_ref)
+    if kind == "need":
+        return D101_NEED_FIELD
+    return FIELD_NAMES.get(_field_key(need_ref), _REF_KIND.get(kind, kind))
+
+
+def _d101_offer_field(offer_ref):
+    _side, kind, _rest = _side_parts(offer_ref)
+    return FIELD_NAMES.get(_field_key(offer_ref), _REF_KIND.get(kind, kind))
+
+
+def _d101_label(who, field):
+    return f'<p class="ex-fr-h">{D101_TEXT["label"].format(who=who, field=field)}</p>'
+
+
+def _d101_goal(p, has_purposes):
+    """小さく「目的：〔目的の見出し〕」（番号は出さない）。目的の欄が無い人（v4）は出さない。"""
+    return f'<p class="ex-goal">{D101_TEXT["goal"].format(title=_t(p["title"]))}</p>' if has_purposes else ""
+
+
+def _d101_frame(p, i, e, n, o, cn, co, src):
+    """つながりの組 1 つの枠（上＝求めの人の文・間＝AI の読み・下＝根拠の欄の文）。"""
+    group = relation_group(p["kind"], e)                  # check() を通った対は必ず決まっている
+    top = (f'<div class="ex-fr-top {cn}">' + _d101_label(n, _d101_need_field(e["need_ref"], p["ref"]))
+           + _d101_text(src.get(e["need_ref"], e["need_quote"]), e["need_quote"]) + "</div>")
+    mid = f'<p class="ex-fr-mid">{D101_TEXT["mid"][group]}</p>'
+    bot = (f'<div class="ex-fr-bot {co}">' + _d101_label(o, _d101_offer_field(e["offer_ref"]))
+           + _d101_text(src.get(e["offer_ref"], e["offer_quote"]), e["offer_quote"]) + "</div>")
+    return (f'<div class="ex-frame" data-i="{i}" data-rel="{group}" data-need-ref="{_e(e["need_ref"])}" '
+            f'data-offer-ref="{_e(e["offer_ref"])}">{top}{mid}{bot}</div>')
+
+
+def _d101_needs(p, src):
+    """目的の「必要としている相手」の欄（引用の原文にあるもの）。欠かせない要素が先、同じならプロフィールの順。"""
+    must = set(p["missing_must"]) | {e["need_ref"] for e in p["elements"] if e["must"]}
+    refs = [r for r in src if _belongs(r, p["ref"])]
+    return sorted(refs, key=lambda r: r not in must)    # 安定な並べ替え（同じ段の中は引用の並び＝プロフィールの順）
+
+
+def _d101_fold(summary, refs, src):
+    if not refs:
+        return ""
+    return (f'<details class="ex-more"><summary>{summary}</summary>'
+            + "".join(f'<p class="ex-more-s">{_t(src[r])}</p>' for r in refs) + "</details>")
+
+
+def _d101_purpose(p, n, o, cn, co, src, has_purposes, frame_none):
+    """目的 1 つ（§2-3・§2-4）。frame_none：つながりが見つからない目的を枠で出すか（その側につながりが一つも無いときの最初の目的）。"""
+    state = "link" if p["status"] in SHOWN_STATUSES else "none"
+    head = (f'<div class="ex-purpose ex-dp" data-ref="{_e(p["ref"])}" data-status="{_e(p["status"])}" data-state="{state}" '
+            f'data-number="{int(p["number"])}">' + _d101_goal(p, has_purposes))
+    if state == "link":
+        frames = [_d101_frame(p, i, e, n, o, cn, co, src)
+                  for i, e in sorted(enumerate(p["elements"]), key=lambda x: (not x[1]["must"], x[0]))]
+        return head + "".join(frames) + "</div>"
+    needs = _d101_needs(p, src)
+    if frame_none and needs:
+        first = needs[0]
+        quote = next((u["need_quote"] for u in p["unknown"] if u["need_ref"] == first), "")
+        top = (f'<div class="ex-fr-top {cn}">' + _d101_label(n, D101_NEED_FIELD) + _d101_text(src[first], quote)
+               + _d101_fold(D101_TEXT["more_frame"], needs[1:], src) + "</div>")
+        bot = f'<div class="ex-fr-none"><p class="ex-fr-s">{D101_TEXT["none_frame"].format(o=o)}</p></div>'
+        return head + f'<div class="ex-frame ex-frame-none">{top}{bot}</div></div>'
+    return head + f'<p class="ex-nf">{D101_TEXT["none_line"]}</p>' + _d101_fold(D101_TEXT["more_line"], needs, src) + "</div>"
+
+
+def _d101_visible(purposes):
+    """出す目的（状態の順。同じならプロフィールの順）。d100-v1 の e を含む：組も欠かせない要素も無い目的でも、分からないことが
+    あれば出す。pending・何も無い目的は出さない（今のまま）。"""
+    return [p for p in _ordered(purposes) if _purpose_state(p, True) is not None]
+
+
+def _d101_side(purposes, n, o, cn, co, src, has_purposes, key):
+    """側 1 つ（見出し「〇〇の求めと、〇〇」・目的・見つからなかった目的があれば終わりに一度だけの文）。目的が無ければ空。"""
+    shown = _d101_visible(purposes)
+    if not shown:
+        return "", False
+    linked = any(p["status"] in SHOWN_STATUSES for p in shown)
+    parts, first_none = [], not linked
+    for p in shown:
+        none = p["status"] not in SHOWN_STATUSES
+        parts.append(_d101_purpose(p, n, o, cn, co, src, has_purposes, frame_none=none and first_none))
+        first_none = first_none and not none
+    has_none = any(p["status"] not in SHOWN_STATUSES for p in shown)
+    note = f'<p class="ex-nf-note">{D101_TEXT["not_mismatch"]}{_BELOW_SLOT}</p>' if has_none else ""
+    return (f'<div class="ex-dside" data-side="{key}"><h3 class="ex-dside-h">{D101_TEXT["side"].format(n=n, o=o)}</h3>'
+            + "".join(parts) + note + "</div>"), has_none
+
+
+def _d101_about(checked, src, vhp, thp):
+    """「この説明について」（最初は閉じている。§2-6）。"""
+    groups = ((checked["purposes"], V, T, vhp), (checked["reverse_purposes"], T, V, thp))
+
+    def tag(p, n, hp):
+        return f"{n}の求め" + (f"・{D101_TEXT['goal'].format(title=_t(p['title']))}" if hp else "")
+    meaning, facts = [], []
+    for purposes, n, o, hp in groups:
+        for p in _d101_visible(purposes):
+            if p["status"] in SHOWN_STATUSES and p["meaning"]:
+                text = _t(p["meaning"]["text"]).replace("{N}", n).replace("{O}", o)
+                lines = [s for s in re.split(r"(?<=。)", text) if s.strip()]
+                meaning.append(f'<div class="ex-ab-p"><p class="ex-ab-tag">{tag(p, n, hp)}</p>'
+                               + "".join(f'<p class="ex-ab-s">{s}</p>' for s in lines) + "</div>")
+            items = _fact_items(p, o, src, esc=_t)
+            if items:
+                facts.append(f'<div class="ex-ab-p"><p class="ex-ab-tag">{tag(p, n, hp)}</p><ul class="ex-unk">'
+                             + "".join(f"<li>{x}</li>" for x in items) + "</ul></div>")
+    ask_ref, ask_quote = _ask_target(checked["purposes"], src)
+    parts = [f'<p class="ex-ab-lead">{D101_TEXT["about_lead"]}</p>']
+    if meaning:
+        parts.append(f'<div class="ex-ab"><p class="ex-ab-h">{D101_TEXT["about_meaning"]}</p>{"".join(meaning)}</div>')
+    if facts:
+        parts.append(f'<div class="ex-ab"><p class="ex-ab-h">{D101_TEXT["about_unknown"]}</p>{"".join(facts)}</div>')
+    if ask_quote:
+        parts.append(f'<div class="ex-ab"><p class="ex-ab-h">{D101_TEXT["about_ask"]}</p><ul class="ex-ask">'
+                     f'<li>{ASK_TEXT.format(quote=_t(ask_quote))}</li></ul></div>')
+    parts.append(f'<p class="ex-ab-last">{D101_TEXT["about_last"]}</p>')
+    return f'{D101_ABOUT}<summary>{D101_TEXT["about"]}</summary><div class="ex-ab-b">{"".join(parts)}</div></details>'
+
+
+def d101_sides(checked):
+    """二人の側（§2-2 の並び）。確かめの後のカードから描く部品（showable に依らない。部品だけのテストにも使う）。
+    返り値: (側の HTML の並び, 先の側の鍵 main か rev)。申請した人の求めの側（main）が先。つながりが片方の側にだけあれば、その側が先。"""
+    src = {c["ref"]: c["text"] for c in checked["citations"]}
+    vhp, thp = viewer_has_purposes(checked), checked.get("target_has_purposes", True)
+    main, main_none = _d101_side(checked["purposes"], V, T, _CV, _CT, src, vhp, "main")
+    rev, rev_none = _d101_side(checked["reverse_purposes"], T, V, _CT, _CV, src, thp, "rev")
+    main_link = any(p["status"] in SHOWN_STATUSES for p in checked["purposes"])
+    rev_link = any(p["status"] in SHOWN_STATUSES for p in checked["reverse_purposes"])
+    first = "rev" if rev_link and not main_link else "main"
+    sides = [(rev, rev_none), (main, main_none)] if first == "rev" else [(main, main_none), (rev, rev_none)]
+    out, below = [], False
+    for h, none in sides:
+        if not h:
+            continue
+        out.append(h.replace(_BELOW_SLOT, "" if below or not none else D101_BELOW))
+        below = below or none
+    return out, first
+
+
+def _render_d101(checked):
+    """d101-v1 の記号のままの HTML（§2-2：注意の一文 → 二人の側 → 「この説明について」）。保存する HTML には印 D101_MARK。"""
+    src = {c["ref"]: c["text"] for c in checked["citations"]}
+    parts = [D101_MARK, f'<p class="ex-note">{D101_TEXT["note"]}{D101_READ}</p>']
+    if checked["status"] == "stale" and checked.get("stale"):
+        changed = "・".join(_ref_label(r) for r in checked["stale"]["changed_refs"]) or "—"
+        parts.append(f'<p class="ex-stale">承認時の説明（{_e(checked["stale"]["approved_at"])}）。'
+                     f'現在のプロフィールと違う欄: {changed}</p>')
+    sides, _first = d101_sides(checked)
+    parts += sides
+    for s in checked.get("supplements") or []:
+        parts.append(supplements_html([s], d101=True))
+    parts.append(_d101_about(checked, src, viewer_has_purposes(checked), checked.get("target_has_purposes", True)))
+    parts.append(SUPPLEMENT_BUTTON)
+    return (f'<section class="ex-card ex-d101" data-schema="{SCHEMA_VERSION}" data-render="{RENDER_VERSION}" '
+            f'data-display="{D101_VERSION}" data-status="{_e(checked["status"])}">' + "".join(parts) + "</section>")
+
+
 def render_symbolic(card, names=()):
     """確かめを通った部分だけの HTML（呼び方は記号 ⟦V⟧・⟦T⟧ のまま）。表示しないときは None。
 
@@ -580,6 +868,8 @@ def render_symbolic(card, names=()):
         return None
     if checked["status"] == "deleted":
         return f'<section class="ex-card" data-status="deleted"><p class="ex-deleted">{DELETED_TEXT}</p></section>'
+    if is_pipeline(checked) and _d101():                       # 表示の規則 d101-v1（指示書101）。無ければ前のまま
+        return _render_d101(checked)
     src = {c["ref"]: c["text"] for c in checked["citations"]}
     # 本体の向き（見る人の目的の側）と逆の向き（⑥）を印で囲む。画面3 は、保存したこの HTML を印で切り分けて並べ直す
     # （v0.8 §16-4。文は保存したものをそのまま使う）。印は HTML の注記なので、画面には出ない
@@ -618,14 +908,35 @@ def personalize(symbolic_html, reader, names):
 
     reader="viewer": 見る人＝「あなた」、相手＝「〇〇さん」（画面1・2）
     reader="recipient": 両方ともユーザー名（画面3。一人称・二人称を使わない）
-    names = {"viewer": 見る人の表示名, "target": 相手の表示名}"""
+    names = {"viewer": 見る人の表示名, "target": 相手の表示名}
+
+    保存した表示が d101-v1（印 D101_MARK がある）なら、読む人を「あなた」にする（指示書101 §2-1。_personalize_d101）。"""
     if symbolic_html is None:
         return None
+    if is_d101(symbolic_html):
+        return _personalize_d101(symbolic_html, reader, names)
     t = f"{_e(names['target'])} さん"
     v = "あなた" if reader == "viewer" else f"{_e(names['viewer'])} さん"
     if reader not in ("viewer", "recipient"):
         raise ValueError("reader は viewer か recipient")
     return symbolic_html.replace(V, v).replace(T, t)
+
+
+def _personalize_d101(symbolic_html, reader, names):
+    """d101-v1 の置き換え（指示書101 §2-1）。読む人は「あなた」、もう一人は「〇〇さん」。色の印も読む人で決める（あなた＝ex-you）。
+    reader="viewer"：⟦V⟧（申請した人）が読む（画面1・2・申請した人の承認の後）。
+    reader="target"（と "recipient"）：⟦T⟧（受けた人）が読む（画面3・受けた人の承認の後）。
+    置き換えは 1 回だけ通す（名前の中の記号・HTML の文字は、エスケープして入れ、もう一度置き換えない）。画面3 だけの印は消す。"""
+    if reader not in ("viewer", "target", "recipient"):
+        raise ValueError("reader は viewer か target")
+    you = "V" if reader == "viewer" else "T"
+    name = {"V": f"{_t(names['viewer'])} さん", "T": f"{_t(names['target'])} さん"}
+
+    def sub(m):
+        if m.group(1):
+            return D101_YOU if m.group(2) == you else D101_THEM
+        return "あなた" if m.group(2) == you else name[m.group(2)]
+    return _D101_SYM.sub(sub, symbolic_html).replace(D101_READ, "").replace(D101_BELOW, "")
 
 
 _DIV_RE = re.compile(r"<div\b|</div>")
@@ -684,7 +995,10 @@ def side_layout(symbolic_html, first="rev"):
     - 文は保存した HTML の切れ端をそのまま使う（作り直さない・モデルを呼ばない）。根拠は保存したまま（閉じた形）
     - 足すのは、決まった型の見出し（どちらの側か）と、受けた人の側の要旨（保存した目的の状態と見出しの番号から、要旨の型で組む。
       組めなければ出さない）だけ。⑥ の見出し（「── ⟦T⟧から見た⟦V⟧ ──」）は、側の見出しに置き換える
-    - 知らない形で切り分けられなければ None（呼ぶ側が、保存した形のまま出す）"""
+    - 知らない形で切り分けられなければ None（呼ぶ側が、保存した形のまま出す）
+    - d101-v1 の表示（印 D101_MARK）は、側の順が保存した表示で決まっている（§2-2）ので、並べ直さずにそのまま返す"""
+    if is_d101(symbolic_html):
+        return symbolic_html
     if not symbolic_html or not symbolic_html.startswith("<section ") or not symbolic_html.endswith("</section>"):
         return None
     head_end = symbolic_html.index(">") + 1
@@ -740,7 +1054,13 @@ def side_layout(symbolic_html, first="rev"):
 def incoming_html(symbolic_html, names):
     """画面3 に出す HTML（受けた人が実際に見る表示。承認のときは、これをその人の表示として残す）。
     incoming_layout で並べ直す。根拠は保存したまま閉じた形（v0.8 §16-3。指示書74 追補1 で前に保存した申請にも当てる）。
-    並べ直せない形は、保存した形のまま（名前の置き換えだけ。根拠は開かない）。"""
+    並べ直せない形は、保存した形のまま（名前の置き換えだけ。根拠は開かない）。
+    d101-v1 の表示（指示書101）：並べ直さない。注意の一文に続けて「〇〇さんも、申請の前に…」、見つからなかった目的の文に続けて
+    「気になることは、下の欄で…」（説明の全体で一度だけ）を入れ、読む人（受けた人）を「あなた」にする。"""
+    if is_d101(symbolic_html):
+        h = symbolic_html.replace(D101_READ, D101_TEXT["read"].format(v=V), 1)
+        h = h.replace(D101_BELOW, D101_TEXT["below"], 1)
+        return personalize(h, "target", names)
     lay = incoming_layout(symbolic_html)
     return personalize(symbolic_html if lay is None else lay, "recipient", names)
 
@@ -837,10 +1157,12 @@ def short_form(card, names=()):
     return items_of(checked["purposes"], V, T, False) or items_of(checked["reverse_purposes"], T, V, True) or None
 
 
-def supplements_html(supplements):
-    """承認のときの補足（本人の言葉）を、記号のままの HTML にする（⟦V⟧＝申請した人・⟦T⟧＝承認した人）。"""
+def supplements_html(supplements, d101=False):
+    """承認のときの補足（本人の言葉）を、記号のままの HTML にする（⟦V⟧＝申請した人・⟦T⟧＝承認した人）。
+    d101：保存した表示が d101-v1 のとき（文の ⟦ ⟧ も文字の参照にする）。無ければ前のまま。"""
+    esc = _t if d101 else _e
     out = []
     for s in supplements:
         who = V if s["by"] == "viewer" else T
-        out.append(f'<p class="ex-supp">{who}の補足（{_e(s["at"])}）：「{_e(s["text"])}」</p>')
+        out.append(f'<p class="ex-supp">{who}の補足（{esc(s["at"])}）：「{esc(s["text"])}」</p>')
     return "".join(out)

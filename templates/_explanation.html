@@ -80,6 +80,41 @@
   .ex-list-item .ex-lm { font-size: 13.5px; margin-top: 2px; }
   .ex-pager { display: flex; gap: 12px; margin-top: 10px; font-size: 13px; }
   .ex-pager button { background: none; border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  /* d101-v1 { */
+  /* 指示書101（表示の規則 d101-v1）: 二人の文を枠の中で上下に並べる。保存した表示が d101-v1 のとき（.ex-d101 の中）だけに当たる。
+     色は人で決める（あなた＝--band-main・相手＝--band-rev）。色だけに頼らず、枠の中に必ず欄の見出しを置く。暗い色の組でも同じ名前の色 */
+  .ex-card.ex-d101 { border: none; padding: 0; margin: 8px 0; overflow-wrap: anywhere; }
+  .ex-d101 .ex-note { font-size: 13px; color: var(--text-sub); margin: 0 0 6px; line-height: 1.75; }
+  .ex-d101 .ex-dside { margin: 20px 0 8px; }
+  .ex-d101 .ex-dside-h { font-size: 16.5px; font-weight: 700; color: var(--text); margin: 0 0 6px; line-height: 1.5; }
+  .ex-d101 .ex-goal { font-size: 13px; color: var(--text-sub); margin: 4px 0 8px; line-height: 1.7; }
+  .ex-d101 .ex-frame { border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; margin: 8px 0 14px; background: var(--surface); }
+  .ex-d101 .ex-fr-top, .ex-d101 .ex-fr-bot, .ex-d101 .ex-fr-none { padding: 10px 14px; }
+  .ex-d101 .ex-you { background: var(--band-main); }
+  .ex-d101 .ex-them { background: var(--band-rev); }
+  .ex-d101 .ex-fr-h { font-size: 12.5px; margin: 0 0 2px; color: var(--text-sub); }
+  .ex-d101 .ex-you .ex-fr-h { color: var(--warn-text); }
+  .ex-d101 .ex-them .ex-fr-h { color: var(--link); }
+  .ex-d101 .ex-fr-s { font-size: 15px; margin: 0; line-height: 1.8; color: var(--text); }
+  .ex-d101 .ex-fr-mid { font-size: 13px; color: var(--text-sub); margin: 0; padding: 8px 14px; background: var(--surface); }
+  .ex-d101 .ex-fr-none .ex-fr-s { font-size: 14px; }
+  .ex-d101 details > summary { cursor: pointer; color: var(--link); list-style: none; display: flex; align-items: center; min-height: 44px; }
+  .ex-d101 details > summary::-webkit-details-marker { display: none; }
+  .ex-d101 details > summary::after { content: "›"; margin-left: 6px; transform: rotate(90deg); display: inline-block; }
+  .ex-d101 details[open] > summary::after { transform: rotate(-90deg); }
+  .ex-d101 .ex-full > summary, .ex-d101 .ex-more > summary { font-size: 13px; }
+  .ex-d101 .ex-full-s, .ex-d101 .ex-more-s { font-size: 14px; margin: 0 0 8px; line-height: 1.75; white-space: pre-wrap; color: var(--text); }
+  .ex-d101 .ex-nf { font-size: 14px; margin: 0 0 2px; }
+  .ex-d101 .ex-nf-note { font-size: 13.5px; color: var(--text-sub); margin: 6px 0 0; line-height: 1.75; }
+  .ex-d101 .ex-about { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 20px 0 8px; }
+  .ex-d101 .ex-about > summary { font-size: 14px; justify-content: space-between; }
+  .ex-d101 .ex-ab-b { padding: 0 0 10px; font-size: 13.5px; line-height: 1.75; }
+  .ex-d101 .ex-ab-h { font-weight: 700; margin: 12px 0 2px; }
+  .ex-d101 .ex-ab-tag { font-size: 12.5px; color: var(--text-sub); margin: 6px 0 0; }
+  .ex-d101 .ex-ab-s { margin: 2px 0; }
+  .ex-d101 .ex-ab-lead, .ex-d101 .ex-ab-last { color: var(--text-sub); font-size: 13px; margin: 6px 0; }
+  .ex-d101 .ex-supp { margin: 10px 0; }
+  /* } d101-v1 */
 </style>
 <script>
 /* 接続の説明の小さな部品（PoXExplain）。本文の HTML はサーバーが作ったものをそのまま入れる。 */
@@ -122,7 +157,11 @@ window.PoXExplain = (function () {
      呼び方はユーザー名。申し出の文（ひとこと）があれば先頭に出す。本文はサーバーがエスケープして返さないので、ここでエスケープする。 */
   const EXCHANGE_NOTE = "説明の違う点や、聞きたいことを、ここに書けます。書かなくてもかまいません。<br>"
                       + "承認されたときは、このやり取りが残ります。見送り・取り下げのときは消えます。";
-  async function loadExchange(root, other) {
+  /* d101-v1 { */
+  /* opts（指示書101 §3。保存した表示が d101-v1 の画面3 だけが渡す）: head＝見出し・note＝足す一文（前の注記の前に置く）・
+     skipOffer＝申し出の文を並びに出さない（画面の先頭に出すため）・まだ何も無いときの行を出さない。opts が無ければ前のまま */
+  /* } d101-v1 */
+  async function loadExchange(root, other, opts) {
     if (!root) return false;
     let d;
     try {
@@ -135,7 +174,7 @@ window.PoXExplain = (function () {
     // 日付は、ほかの場所と同じ「11月15日」の形（指示書74 追補2。サーバーが整えて返す）
     const li = (cls, who, at, text) => `<li class="ex-x-item${cls}"><div class="ex-x-who">${esc(who)} さん・${esc(at)}</div>`
                                      + `<div class="ex-x-text">${esc(text)}</div></li>`;
-    const msgs = (d.offer_messages || []).map(o => li(" ex-x-offer", `${o.name}`, `${o.at}（申請の文）`, o.text))
+    const msgs = (opts && opts.skipOffer ? [] : (d.offer_messages || []).map(o => li(" ex-x-offer", `${o.name}`, `${o.at}（申請の文）`, o.text)))
       .concat((d.items || []).map(x => li(x.mine ? " ex-x-mine" : "", x.name, x.at, x.text)));
     if (!open && !msgs.length) { root.innerHTML = ""; root.style.display = "none"; return false; }
     const form = !open ? "" : d.can_post
@@ -143,7 +182,11 @@ window.PoXExplain = (function () {
          <div class="ex-x-act"><button type="button" class="ex-x-send">送る</button><span class="ex-x-msg"></span>
          <span>あと ${esc(d.remaining)} 通（1 通 ${esc(d.max_chars)} 字まで）</span></div>`
       : `<p class="ex-x-note">この申請で書ける数の上限に達しました。</p>`;
-    root.innerHTML = `<div class="ex-x"><div class="ex-x-h">承認までのやり取り</div>
+    root.innerHTML = opts
+      ? `<div class="ex-x ex-x-d101"><div class="ex-x-h">${esc(opts.head)}</div>
+      ${open ? `<p class="ex-x-note">${esc(opts.note)}<br>${EXCHANGE_NOTE}</p>` : ""}
+      ${msgs.length ? `<ul class="ex-x-list">${msgs.join("")}</ul>` : ""}${form}</div>`
+      : `<div class="ex-x"><div class="ex-x-h">承認までのやり取り</div>
       ${open ? `<p class="ex-x-note">${EXCHANGE_NOTE}</p>` : ""}
       <ul class="ex-x-list">${msgs.join("") || '<li class="ex-x-empty">まだ書かれていません</li>'}</ul>${form}</div>`;
     root.style.display = "";
@@ -155,7 +198,7 @@ window.PoXExplain = (function () {
       try {
         const r = await fetch("/api/explanations/exchange", { method: "POST", headers: { "Content-Type": "application/json" },
                                                               body: JSON.stringify({ to_id: other, text: t }) });
-        if (r.ok) { await loadExchange(root, other); return; }
+        if (r.ok) { await loadExchange(root, other, opts); return; }
         const e = await r.json().catch(() => ({}));
         root.querySelector(".ex-x-msg").textContent = e.message || e.error || "送れませんでした";
       } catch (e) { root.querySelector(".ex-x-msg").textContent = "送れませんでした"; }

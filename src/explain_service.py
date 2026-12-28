@@ -66,6 +66,15 @@ def _display_d100():
 
 X.DISPLAY_D100 = _display_d100
 
+
+def _display_d101():
+    """いまの版の設定に、表示の規則 d101-v1（指示書101）があるか。表示の側の d101-v1 が使う（無ければ前のまま）。"""
+    from explain_pipeline import runtime as RT
+    return RT.display(runtime()) == "d101-v1"
+
+
+X.DISPLAY_D101 = _display_d101
+
 BACKENDS = ("hf_jobs", "local_http")
 BACKEND_ENV = "POX_EXPLAIN_BACKEND"
 ENDPOINT_ENV, ENDPOINT_KEY_ENV = "POX_EXPLAIN_ENDPOINT", "POX_EXPLAIN_ENDPOINT_KEY"

@@ -35,6 +35,28 @@
   a { color: var(--link); }
   .subject-id { color: var(--text-muted); font-size: 12px; font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
   #loading { color: var(--text-muted); margin-top: 40px; }
+  /* d101-v1 { */
+  /* 指示書101 §3: 保存した表示が d101-v1 の申請だけ、詳細の画面を新しい形にする（.ib-d101 の中だけ）。
+     スマホの幅（390px）で横にはみ出さない・押す所の高さは 44px 以上。ボタンは同じ幅・同じ高さで縦に並べる */
+  .ib-card.ib-d101 { border: none; padding: 0; margin-top: 4px; overflow-wrap: anywhere; }
+  .ib-d101 .ib-title { font-size: 21px; font-weight: 700; line-height: 1.5; margin: 10px 0 6px; }
+  .ib-d101 .ib-meta { font-size: 13px; color: var(--text-sub); margin: 0 0 12px; }
+  .ib-d101 .ib-msg { font-size: 15px; line-height: 1.85; margin: 12px 0; white-space: pre-wrap; }
+  .ib-d101 .ib-msgs { border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 14px; }
+  .ib-d101 .ex-x.ex-x-d101 { border: none; padding: 0; margin: 24px 0 10px; }
+  .ib-d101 .ex-x-d101 .ex-x-h { font-size: 17px; margin: 0 0 4px; }
+  .ib-d101 .ex-x-d101 textarea { min-height: 88px; font-size: 14px; border-radius: 8px; padding: 8px 10px; }
+  .ib-d101 .ex-x-d101 .ex-x-act { flex-wrap: wrap; }
+  .ib-d101 .ex-x-d101 .ex-x-send { min-height: 44px; padding: 0 22px; font-size: 14px; }
+  .ib-d101 .ib-decide { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 4px; }
+  .ib-d101 .ib-decide-h { font-size: 17px; font-weight: 700; margin: 16px 0 6px; line-height: 1.5; }
+  .ib-d101 .ib-decide p { font-size: 14px; line-height: 1.85; margin: 8px 0; }
+  .ib-d101 .ex-check { font-size: 14px; min-height: 44px; align-items: center; margin: 12px 0 6px; }
+  .ib-d101 .ex-check input { width: 22px; height: 22px; flex: none; }
+  .ib-d101 .ib-actions.ib-stack { flex-direction: column; flex-wrap: nowrap; gap: 10px; }
+  .ib-d101 .ib-actions.ib-stack button { width: 100%; min-height: 48px; font-size: 15px; border-radius: 8px; }
+  .ib-d101 .ib-confirm { margin-top: 12px; }
+  /* } d101-v1 */
 </style>
 {# 共通部品（PoXReason）は head に置く。title ブロックの中に置くと <title> の文字列になり、
    script が実行されず承認待ちの一覧が「なし」のまま止まる（指示書58 1-2）。 #}
@@ -191,17 +213,18 @@ function renderDetail(offers, from) {
   (async () => {
     // 画面3（指示書68・74）: 申請した人が申請の時に読んだ内容（保存したもの）を、ユーザー名だけで出す。再生成しない。
     // 説明があれば、これまでの根拠の欄の代わりに出し、承認には確認のチェックを必須にする。
-    if (await loadIncomingExplanation(card, from)) return;
+    if (await loadIncomingExplanation(card, from, o)) return;
     card.querySelector(".ib-reason").innerHTML = PoXReason.approvalHtml(await PoXReason.fetchReason(from));
   })();
 }
 
-async function loadIncomingExplanation(card, other) {
+async function loadIncomingExplanation(card, other, o) {
   try {
     const r = await fetch(`/api/explanations/incoming?with=${encodeURIComponent(other)}`);
     if (!r.ok) return false;
     const d = await r.json();
     if (d.status !== "ok") return false;
+    if (d.layout === "d101-v1" && d.screen3 && o) return await renderD101(card, other, o, d);   // 指示書101 §3
     const box = card.querySelector(".ib-explain");
     box.innerHTML = d.html;                             // 説明の上の注記の 1 行は消した（指示書74 追補2）
     box.querySelectorAll(".ex-supp-btn").forEach(b => { b.style.display = "none"; });   // 補足は、やり取りに置き換えた（指示書74 §3）
@@ -217,6 +240,46 @@ async function loadIncomingExplanation(card, other) {
     return true;
   } catch (e) { return false; }
 }
+
+/* d101-v1 { */
+/* 指示書101 §3（保存した表示が d101-v1 の申請だけ）: 上から 申請が届いたこと・日付・プロフィールへのリンク／申し出の文／説明／
+   尋ねる・伝える（承認までのやり取り。申し出の文は並びに出さない）／どうするか（承認すると・見送ると）／確認のチェック／
+   ［承認する］［見送る］（縦に並べる）。承認にはチェックが要る。見送りの確認（1 回）と補足（400 字）は前のまま。文はサーバーが返す */
+async function renderD101(card, other, o, d) {
+  const s = d.screen3, oid = escHtml(other);
+  card.classList.add("ib-d101");
+  const msgs = o.messages.map(m => `<p class="ib-msg">「${escHtml(m)}」</p>`).join("");
+  card.innerHTML = `
+      <div class="ib-title" role="heading" aria-level="2">${escHtml(s.title)}</div>
+      <p class="ib-meta">${escHtml(mdOf(o.at))}・<a href="/profile/${encodeURIComponent(other)}">${escHtml(s.profile)}</a></p>
+      ${msgs ? `<div class="ib-msgs">${msgs}</div>` : ""}
+      <div class="ib-explain">${d.html}</div>
+      <div class="ib-exchange" style="display:none"></div>
+      <div class="ib-decide"><div class="ib-decide-h" role="heading" aria-level="3">${escHtml(s.decide_head)}</div>
+        <p><b>${escHtml(s.approve_label)}</b>　${escHtml(s.approve_text)}</p>
+        <p><b>${escHtml(s.decline_label)}</b>　${escHtml(s.decline_text)}</p></div>
+      <label class="ex-check"><input type="checkbox" class="ex-confirm" onchange="syncApprove(this)"><span>${escHtml(s.check)}</span></label>
+      <div class="ib-actions ib-stack">
+        <button class="ib-approve" disabled onclick="doApprove('${oid}', this)">${escHtml(s.approve)}</button>
+        <button class="ib-decline" onclick="askDecline(this)">${escHtml(s.decline)}</button>
+      </div>
+      <div class="ib-confirm" style="display:none">
+        <p>${escHtml(s.decline_confirm)}</p>
+        <div class="ib-decline-note">
+          <label>${escHtml(s.decline_note)}</label>
+          <textarea maxlength="400" rows="2"></textarea></div>
+        <div class="ib-actions ib-stack">
+          <button class="ib-decline-go" onclick="doDecline('${oid}', this)">${escHtml(s.decline_go)}</button>
+          <button class="ib-decline" onclick="cancelDecline(this)">${escHtml(s.decline_cancel)}</button>
+        </div>
+      </div>`;
+  card.querySelectorAll(".ib-explain .ex-supp-btn").forEach(b => { b.style.display = "none"; });   // 補足は、やり取りに置き換えた
+  await PoXExplain.loadExchange(card.querySelector(".ib-exchange"), other,
+                                { head: s.ask_head, note: s.ask_note, skipOffer: true });
+  card.dataset.explained = "1";
+  return true;
+}
+/* } d101-v1 */
 
 function syncApprove(cb) {
   cb.closest(".ib-card").querySelector(".ib-approve").disabled = !cb.checked;

@@ -884,9 +884,9 @@ def test_t711_keys_behavior_components_readme(tmp_path, monkeypatch):
     import explanation as X
     for v, k in {**KEYS_MAIN, "explain-v12": KEY_V12, "explain-v13": KEY_V13, "explain-v14": KEY_V14, "explain-v15": KEY_V15}.items():
         assert RT.version_key(RT.load(env={}, version=v), X.SCHEMA_VERSION, X.RELATION_RULE_VERSION) == k
-    assert set(RT.VERSIONS) - {"explain-v16"} == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14", "explain-v15"}   # v16 は test_t100
+    assert set(RT.VERSIONS) - {"explain-v16", "explain-v17"} == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14", "explain-v15"}   # v16・v17 は test_t100・test_t101
     for v in RT.VERSIONS:                                                                 # explain-v15 のほかは書く段にならない
-        assert (RT.write(RT.load(env={}, version=v)) is not None) == (v in ("explain-v15", "explain-v16"))   # v16 は指示書100
+        assert (RT.write(RT.load(env={}, version=v)) is not None) == (v in ("explain-v15", "explain-v16", "explain-v17"))   # v16 は指示書100・v17 は指示書101
     assert _components(False) == (23, TEMPLATES_MAIN)                                    # 本番の画面のテンプレートは main と同じ（表示は test_t100 の 716）
     # explain-v14 の動き：書く段を通らず、前と同じ選ぶ段のプロンプトを送る（偽の推論先）
     v14 = RT.load(env={}, version="explain-v14")

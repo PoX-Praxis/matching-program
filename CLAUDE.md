@@ -190,6 +190,13 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 流す前に止める確かめ：入力・架空の組の sha256・8 回目（`local/t97/r4/record.json`）と同じ AI と設定・`local/t97/score_r4.json` が「届いた」。**r4 のファイルは使わない・求めない**
   - 画面（手元だけ・本番の部品は変えない）：条件の行（N3 はい・わからない・cond_clash の根拠の組に二人の元の一文）・条件を確かめたいつながり（画面 1 の下の別の枠）・裏側の一覧 `behind.html`・`fictional_for_claude.html`（架空の 2 組だけ。設計のトークに渡すのはこれと PowerShell の数だけ）。画面に数値を出さない
   - KAORU×PA の入力・答え・画面は `local/t98/` と KAORU の PC の中だけ。KAORU が §3 のア・イ・ウに答える（1 回で見る・流し直さない）
+- [ ] 指示書99 順1（段5 を小さくする・explain-v15・10 回目の準備）は報告して止まった（`docs/reports/99.md`）。マージと、KAORU が PC で 10 回目を流すことは KAORU
+  - 9 回目（KAORU の PC）：架空の組で、見る人の文が相手のことにされた（二人の全部の文を選ぶ段に渡していた）
+  - 段5（規則 w99-v1・`scripts/explain_pipeline/write.py`）：根拠の組は機械が目的ごとに 2 組まで選ぶ（1-1）・状態も機械（1-2：欠けがあっても open・目的の文の「一部」は出さない・unknown は候補の組が無い要素だけ）→ AI には 1 回に 1 組、二つの一文と見る部分だけ（`docs/prompts/explanation_write_v0.1.txt`・433251ef…・答えは who・need・上限 300）→ 形 A（AI の言い方）を確かめ 1〜6・C1・C2・C2b で見て、外れたら形 B（決まった形）、形 B も外れたら最後の文
+  - 版 explain-v15（`config/explain_v15.toml`・鍵 explain-v15:30665fde…。v14 と違うのは段5 だけ・既定ではない）。本番の流れは起動で断る。explain-v06〜v14・p81 の鍵と動き・ジョブの一式（`hf_job.CODE`）は main と同じ（write.py は v15 のときだけ読む）
+  - C1 は v15 だけ書く段の型の終わりで見る（`write.C1_ENDS`。共鳴・ほか と最後の文が「関われる」で終わるため）。C2 は組ごとにも先に当てて形 B にする（目的の ① をまるごと落とさない）。C2b は形 A だけ
+  - PC の一式：`run_t99.py`（6 組：synS・synL → synM・synS10・synM_kyomei → KAORU×PA・出力 `local/t99/`・`--check`・`--resume`・1 回だけ。9 回目の 3 組は段4 を聞き直さず `local/t98/` の答えを返し、組の終わりに札と条件の印が 9 回目と同じか確かめる。`--check` で fugashi・unidic-lite・jsonschema も見る）・`render_t99.py`（目的ごとに形 A・形 B を上下に・外れた理由は架空の組だけ・`fictional_for_claude.html` は架空の 5 組）・README「10 回目」・`config.toml` [t99]。テスト 700〜711
+  - **r4 は使わない・求めない。** KAORU×PA の文・答え・画面は `local/` と KAORU の PC だけ。渡すのは PowerShell の数と `fictional_for_claude.html`
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

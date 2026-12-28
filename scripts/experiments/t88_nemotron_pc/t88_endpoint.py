@@ -100,3 +100,28 @@ class NemotronExplainEndpoint(NemotronQuestionsEndpoint):
                 "repeat_penalty": g["repeat_penalty"], "cache_prompt": False,
                 "chat_template_kwargs": {"enable_thinking": bool(g["enable_thinking"])},
                 "response_format": {"type": "json_schema", "json_schema": {"name": "select", "schema": self.select["schema"]}}}
+
+
+class NemotronWriteEndpoint(NemotronQuestionsEndpoint):
+    """10 回目（指示書99）の推論先：1 つの推論先で、質問の段（段4）と文を書く段（段5・explain-v15）を送る。選ぶ段は送らない。
+    - 質問の段：NemotronQuestionsEndpoint と同じ中身（8・9 回目と同じ送り方。答えの形は質問ごとの JSON スキーマ・上限 1,000）
+    - 書く段（スキーマの名前 write）：同じ生成の設定・考える機能を切る・cache_prompt で、答えの形は who・need の 2 欄だけの JSON スキーマ
+      （write.SCHEMA）。書く段のプロンプト（docs/prompts/explanation_write_v0.1.txt の決まった頭の文）で始まるかを確かめ、ほかは送らない
+    1 回の上限は、呼ぶ側（runner）が段ごとに渡す（書く段は 300）。"""
+
+    def __init__(self, base_url, cfg, timeout=1800):
+        super().__init__(base_url, cfg, timeout)
+        from explain_pipeline import questions as QS
+        from explain_pipeline import write as WR
+        self.write_name, self.write_head = WR.SCHEMA_NAME, WR.template().split("@@")[0]
+        self.question_names = set(QS.SCHEMAS) | set(getattr(QS, "SCHEMAS_R", {}) or {})
+
+    def body(self, prompt, max_tokens, schema=None, effort=None):
+        if schema is None:
+            raise ValueError("選ぶ段は送らない（10 回目は文を書く段）")
+        if schema["name"] == self.write_name:
+            if not prompt.startswith(self.write_head):
+                raise ValueError("書く段のスキーマなのに、書く段のプロンプトではない")
+        elif schema["name"] not in self.question_names:
+            raise ValueError("知らない答えの形")
+        return super().body(prompt, max_tokens, schema, effort)

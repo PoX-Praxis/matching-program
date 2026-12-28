@@ -183,6 +183,13 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - PC の一式：`score_t97.py --reread`（7 回目の `local/t96/practice`・`r3old` に当て直す・AI に聞かない・`local/t97/reread.json`）→ `run_t97.py --set r4`（出力 `local/t97/r4/`・流し方は run_t96 と同じ）→ `score_t97.py --set r4`（数と札の名前だけ・id も出さない）・README「8 回目」。テスト 683〜690
   - 関門：当て直しで practice 言い過ぎ 1/17 まで・見つける力 15/30 から、r3old 2/28 まで・31/61 から。両方に届いた記録（と、その場の当て直し）が無ければ r4 のファイルを開かずに止まる
   - r4 の線は指示書96 のまま（言い過ぎ 4/42 まで・見つける力 30/60 から）。**r4 は Code は受け取らない・求めない**
+- [ ] 指示書98 順1（【実験】KAORU×PA の説明を PC で 1 回作り、KAORU が画面で見る準備）は報告して止まった（`docs/reports/98.md`）。マージと、KAORU が PC で 9 回目を流すことは KAORU
+  - 8 回目（KAORU の PC）：r4 は届いた（言い過ぎ 2/42・見つける力 42/60）
+  - 一式は `scripts/experiments/t88_nemotron_pc/`：`run_t98.py`（explain-v14 のまま 3 組を 1 回ずつ：架空 synS → 架空 synL → KAORU×PA。出力 `local/t98/<組>/`・`--check`・`--resume`・1 回だけ）・`render_t98.py`（`local/t98/index.html`）・README「9 回目」・`config.toml` [t98]。テスト 691〜699
+  - 推論先 `t88_endpoint.NemotronExplainEndpoint`：質問の段は 8 回目と同じ中身（上限 1,000）、選ぶ段は 1〜3 回目と同じ中身（`select_v0.3.schema.json`・上限 6,144）。入力は前に取った `local/t88/input.json`（鍵は要らない・本番に保存しない）
+  - 流す前に止める確かめ：入力・架空の組の sha256・8 回目（`local/t97/r4/record.json`）と同じ AI と設定・`local/t97/score_r4.json` が「届いた」。**r4 のファイルは使わない・求めない**
+  - 画面（手元だけ・本番の部品は変えない）：条件の行（N3 はい・わからない・cond_clash の根拠の組に二人の元の一文）・条件を確かめたいつながり（画面 1 の下の別の枠）・裏側の一覧 `behind.html`・`fictional_for_claude.html`（架空の 2 組だけ。設計のトークに渡すのはこれと PowerShell の数だけ）。画面に数値を出さない
+  - KAORU×PA の入力・答え・画面は `local/t98/` と KAORU の PC の中だけ。KAORU が §3 のア・イ・ウに答える（1 回で見る・流し直さない）
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

@@ -127,8 +127,9 @@ def _div_end(s, start):
     raise ValueError("div が閉じていない")
 
 
-def annotate(sym, checked, ents, viewer):
-    """記号のままの HTML（render_symbolic）の根拠の下に条件の行を足し、行がある目的の「すべてに」を替える。返り値: (HTML, 足した行の数)。"""
+def annotate(sym, checked, ents, viewer, all_text=None, all_cond=None):
+    """記号のままの HTML（render_symbolic）の根拠の下に条件の行を足し、行がある目的の「すべてに」を替える。返り値: (HTML, 足した行の数)。
+    all_text・all_cond（11 回目・render_t100）：替える状態の 1 行と替えた後の 1 行。無ければ 9 回目のまま（X.STATE_TEXT["all"] → STATE_ALL_COND）。"""
     src = {c["ref"]: c["text"] for c in checked.get("citations") or []}
     added = 0
     for p in (checked.get("purposes") or []) + (checked.get("reverse_purposes") or []):
@@ -158,7 +159,7 @@ def annotate(sym, checked, ents, viewer):
                 return m.group(1) + m.group(2) + lines[i] + m.group(3)
             return m.group(0)
         block = re.sub(r'(<li class="ex-el"[^>]*>)(.*?)(</li>)', put, block, flags=re.S)
-        block = block.replace(f'<p class="ex-state">{X.STATE_TEXT["all"]}</p>', f'<p class="ex-state">{STATE_ALL_COND}</p>')
+        block = block.replace(f'<p class="ex-state">{all_text or X.STATE_TEXT["all"]}</p>', f'<p class="ex-state">{all_cond or STATE_ALL_COND}</p>')
         sym = sym[:start] + block + sym[end:]
     return sym, added
 

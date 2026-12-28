@@ -201,6 +201,27 @@ def _paragraph_part():
         return False
 
 
+# 表示の規則 d100-v1（指示書100 §1-2 の e〜g）。PARAGRAPH_PART と同じ形の切り替え：説明の流れの入口（src/explain_service.py）が、
+# いまの版の設定に `[pipeline] display = "d100-v1"` があるときだけ入れる。無ければ前のまま（表示は 1 バイトも変わらない）
+#   e：欠かせない要素が無く、組も無い目的でも、分からないことがあれば隠さず出す（状態は「分からない」。見出し・1 行・
+#      「根拠を見る」の中の「文からは分からないこと」は今ある形のまま）
+#   f：目的の欄が無い人（v4）の側の「分からない」の 1 行を「この求めについては、…」にする
+#   g：「この目的の要素のすべてに、…」を「この目的に、つながる意味があります。」にする
+DISPLAY_D100 = None
+D100_VERSION = "d100-v1"
+D100_TEXT = {"all": "この目的に、つながる意味があります。", "unknown_need": "この求めについては、公開の文からは分かりません。"}
+
+
+def _d100():
+    f = DISPLAY_D100
+    if f is None:
+        return False
+    try:
+        return bool(f())
+    except Exception:  # noqa: BLE001 — 版が読めないときは前のまま
+        return False
+
+
 # 決まった表層の形（指示書86 §2-5）：「〜ではなく」「〜でなく」で終わる句。意味の判断はせず、形だけで見る
 # （今ある機械の検出は節の述語の否定だけを見るので、この形を外せなかった。報告85）
 NEG_SURFACE = re.compile(r"(?:ではなく|でなく)[、，,。．\s]*$")
@@ -397,16 +418,19 @@ def _is_open(p):
     return p["status"] in SHOWN_STATUSES and bool(p["elements"]) and bool(p["missing_must"])
 
 
-def _purpose_state(p):
+def _purpose_state(p, d100=False):
     """目的ごとの状態（v0.7 §15-1）。出さない目的は None。
     all＝explained で、分からないこと（unknown・missing_must）が無い／part＝explained で分からないことがある（open を含む）／
-    unknown＝explained でなく（not_covered）、分からないことがある。"""
+    unknown＝explained でなく（not_covered）、分からないことがある。
+    d100（表示の規則 d100-v1 の e）：欠かせない要素が無く、組も無い目的でも、分からないことがあれば unknown にする（隠さない）。"""
     if p["status"] == "pending":
         return None
     has_must = any(e["must"] for e in p["elements"]) or bool(p["missing_must"])
-    if not p["elements"] and not has_must:
-        return None                                     # 欠かせない要素が無く、組も無い目的は出さない（仕様 §4-2）
     facts = bool(p["unknown"] or p["missing_must"])
+    if not p["elements"] and not has_must:
+        if d100 and facts and p["status"] not in SHOWN_STATUSES:
+            return "unknown"                            # e（指示書100）：分からないことを隠さず出す
+        return None                                     # 欠かせない要素が無く、組も無い目的は出さない（仕様 §4-2）
     if p["status"] in SHOWN_STATUSES:
         return "part" if facts else "all"
     return "unknown" if facts else None
@@ -480,8 +504,17 @@ def _evidence_html(e, o, src, purpose_kind):
             + (f'<span class="ex-mark">〔{_e(mark)}〕</span>' if mark else "") + "</div>")
 
 
-def _purpose_html(p, n, o, src, reverse, has_purposes=True, ask=None, paragraph_part=False):
-    state = _purpose_state(p)
+def _state_text(state, has_purposes, d100):
+    """状態の 1 行。d100（表示の規則 d100-v1）の f・g だけ言い方を替える。無ければ前のまま。"""
+    if d100 and state == "all":
+        return D100_TEXT["all"]                                     # g（指示書100）
+    if d100 and state == "unknown" and not has_purposes:
+        return D100_TEXT["unknown_need"]                            # f（指示書100）
+    return STATE_TEXT[state]
+
+
+def _purpose_html(p, n, o, src, reverse, has_purposes=True, ask=None, paragraph_part=False, d100=False):
+    state = _purpose_state(p, d100)
     if state is None:
         return ""
     if paragraph_part and not has_purposes and state == "all":     # C5（指示書89）
@@ -502,7 +535,7 @@ def _purpose_html(p, n, o, src, reverse, has_purposes=True, ask=None, paragraph_
                 + _evidence_html(e, o, src, p["kind"])
                 + f'<div class="ex-rel">［{_e(RELATION_NAMES[group])}］</div></li>')
         basis.append(f'<div class="ex-sub">── {BASIS_HEAD} ──</div><ul class="ex-els">' + "".join(rows) + "</ul>")
-    body.append(f'<p class="ex-state">{STATE_TEXT[state]}</p>')
+    body.append(f'<p class="ex-state">{_state_text(state, has_purposes, d100)}</p>')
     items = _fact_items(p, o, src)
     if items:
         basis.append(f'<div class="ex-sub">── {FACT_HEAD} ──</div><ul class="ex-unk">'
@@ -560,11 +593,13 @@ def render_symbolic(card, names=()):
     # 問いはカード 1 枚に 1 つまで（v0.7 §15-4）
     ask_ref, ask_quote = _ask_target(checked["purposes"], src)
     c5 = is_pipeline(checked) and _paragraph_part()
+    d100 = is_pipeline(checked) and _d100()                      # 表示の規則 d100-v1（指示書100）。無ければ前のまま
     for p in _ordered(checked["purposes"]):
         parts.append(_purpose_html(p, V, T, src, reverse=False, has_purposes=vhp, ask=ask_quote if p["ref"] == ask_ref else None,
-                                   paragraph_part=c5))
+                                   paragraph_part=c5, d100=d100))
     parts.append(MAIN_CLOSE)
-    rev = [h for h in (_purpose_html(p, T, V, src, reverse=True, has_purposes=checked["target_has_purposes"], paragraph_part=c5)
+    rev = [h for h in (_purpose_html(p, T, V, src, reverse=True, has_purposes=checked["target_has_purposes"], paragraph_part=c5,
+                                     d100=d100)
                        for p in _ordered(checked["reverse_purposes"])) if h]
     if rev:
         head = f"{T}から見た{V}" if checked["target_has_purposes"] else f"{T}が求めている相手"

@@ -43,7 +43,8 @@ from test_t97 import KEY_V14  # noqa: E402
 KAORU_ROLE = "synM"                       # KAORU×PA の役（架空）
 NAMES = ("架空の一", "架空の二")
 # main（e3bd6b0）の本番の画面の部品（src/explanation.py と templates/ の全ファイル）の指紋
-COMPONENTS_MAIN = "0cfeaaf8ac84382721e73275b5484fa624f9b2ab956b99332b3f90092b824219"
+COMPONENTS_MAIN = "0cfeaaf8ac84382721e73275b5484fa624f9b2ab956b99332b3f90092b824219"   # 指示書99 までの main（src/explanation.py ＋ templates/）
+TEMPLATES_MAIN = "d904121cdc582d3719438f647c12b50be03660374006af7cf9a2e23053b4b6b5"   # templates/ だけ（指示書100 の前の main と同じ）
 
 
 # ── 偽のサーバー（質問の段は test_t93 と同じ答え・選ぶ段は tests/t91_fake.py の答え） ─────────────
@@ -520,8 +521,10 @@ def test_t697_no_texts_on_console_no_numbers_on_screens(tmp_path, monkeypatch, c
 
 
 # ── 698 ─────────────────────────────────────────────────────────────────────────
-def _components():
-    files = ["src/explanation.py"] + sorted(subprocess.run(["git", "ls-files", "templates/"], cwd=ROOT, capture_output=True, text=True).stdout.split())
+def _components(explanation=True):
+    """本番の画面の部品の sha256。explanation=False は templates/ だけ（指示書100 で src/explanation.py に表示の規則 d100-v1 の
+    切り替えを足した。切のときの表示が main と 1 バイトも同じことは test_t100 の 716 で確かめる）。"""
+    files = (["src/explanation.py"] if explanation else []) + sorted(subprocess.run(["git", "ls-files", "templates/"], cwd=ROOT, capture_output=True, text=True).stdout.split())
     h = hashlib.sha256()
     for f in files:
         h.update(f.encode() + b"\0" + hashlib.sha256(open(os.path.join(ROOT, f), "rb").read()).hexdigest().encode() + b"\n")
@@ -532,8 +535,8 @@ def test_t698_keys_and_components_same_as_main(tmp_path, monkeypatch):
     import explanation as X
     for v, k in {**KEYS_MAIN, "explain-v12": KEY_V12, "explain-v13": KEY_V13, "explain-v14": KEY_V14}.items():
         assert RT.version_key(RT.load(env={}, version=v), X.SCHEMA_VERSION, X.RELATION_RULE_VERSION) == k
-    assert set(RT.VERSIONS) - {"explain-v15"} == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14"}   # explain-v15 は指示書99（test_t99）
-    assert _components() == (24, COMPONENTS_MAIN)                                     # 本番の画面の部品は main と同じ
+    assert set(RT.VERSIONS) - {"explain-v15", "explain-v16"} == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14"}   # v15・v16 は test_t99・test_t100
+    assert _components(False) == (23, TEMPLATES_MAIN)                                 # 本番の画面のテンプレートは main と同じ（表示は test_t100 の 716）
     before = {k: getattr(X, k) for k in ("render_symbolic", "personalize", "incoming_html", "check", "render", "STATE_TEXT")}
     st = copy.deepcopy(X.STATE_TEXT)
     _run(tmp_path, monkeypatch)

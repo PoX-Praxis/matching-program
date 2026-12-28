@@ -138,6 +138,14 @@ source = "data/explanation_bench/synthetic_v1.json"
 source_sha256 = "018235232543a730603eaad00b43a4b1afe3de413bf76247ccd651f8003eea37"
 mem_every = 10                # 8・9 回目と同じ
 
+[t100]
+# 11 回目（指示書100）：10 回目（local/t99/）の答えに explain-v16（書く段の規則 w100-v1・表示の規則 d100-v1）を当て直す（reapply_t100.py）。
+# サーバーは要らない・AI には聞かない。段4 の答えは、9 回目の 3 組は local/t98/、10 回目に初めて流した 3 組は local/t99/ のもの。段5 の答えは local/t99/。
+# モデル・生成の設定は [t99] のまま（カードの生成の欄を 10 回目と同じにする）
+version = "explain-v16"
+out = "t100"                  # 出力（リポジトリの local/ の下）。当て直すたびに書き直す
+t99 = "t99"                   # 当て直す 10 回目の出力（local/t99/。読むだけ）
+
 [grammar]
 # 出力の形（JSON）を、プロンプトの外の文法の縛りで守らせる（指示書76 と同じ考え：項目・並び・ラベルの値だけを縛る。句の長さや中身は縛らない）
 label = "schemas/label_v0.3.schema.json"

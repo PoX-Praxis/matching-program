@@ -12,7 +12,15 @@
   C2 はカードでも今のまま当たる（guards.guard_card）。カードで当たると ① がまるごと落ちるので、組ごとに先に当てて形 B に替える
 - C1（この版）：① を書いた段の型の言い回しで見る（v0.3・v0.4 は選ぶ段の型、この版は 1-4 の表の型。C1_ENDS）。
   1-4 の表の「共鳴・ほか」と最後の文は「関われる可能性があります」で終わる（補完と共鳴の両方の型）ので、共鳴の目的でも C1 に当たらない
-- 記録（count）には数だけ。文（一文・見る部分・AI の答え・組み立てた文）は outputs にだけ入れる"""
+- 記録（count）には数だけ。文（一文・見る部分・AI の答え・組み立てた文）は outputs にだけ入れる
+
+規則の版 w100-v1（指示書100 §1-1・explain-v16）＝ w99-v1 ＋ 次の a〜d（rules を渡したときだけ。w99-v1 の動きは前と同じ）：
+- a 求めの見る部分が「人」で終わるときは、AI の need を使わず見る部分のまま（need の確かめ＝終わりの形・元の一文に無い語・見る部分の語・
+  否定・長さ・空はしない。who の確かめは今のまま）
+- b「役立つものを提供できる」は根拠の種類が資源のときだけ（補う・同じ のどちらも、資源でなければ「関われる」）
+- c 共鳴の目的の「という［求め／関心］に」は、求めが関心のときだけ「関心」（目的の文と、「関心」「興味」がある求める相手の文）。ほかは「求め」
+- d 形 B の句が一文の途中で切れていれば（見る部分の終わりが、句点と空白を除いた一文の終わりと違えば）元の一文を入れる（相手・求めとも。
+  一文が 80 字を超えるときだけ見る部分のまま）。形 B の確かめ（6・C1・C2）は入れた一文で当て、外れたら見る部分の形 B、それも外れたら最後の文"""
 import hashlib
 import json
 import re
@@ -25,6 +33,8 @@ from . import questions as QS
 from .card import X
 
 WRITE_VERSION = "w99-v1"
+W100 = "w100-v1"                  # 指示書100 §1-1（explain-v16）
+WRITE_VERSIONS = (WRITE_VERSION, W100)
 FILE = PR.WRITE_FILE
 SHA256 = PR.WRITE_SHA256          # 指示書99 §1-3 の文（一字もこのまま。直さない）
 PLACES = ("OFFER_SENTENCE", "OFFER_PART", "NEED_SENTENCE", "NEED_PART")
@@ -34,6 +44,8 @@ SCHEMA = {"type": "object", "properties": {"who": {"type": "string"}, "need": {"
 SCHEMA_SHA256 = hashlib.sha256(json.dumps(SCHEMA, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 MAX_TOKENS = 300
 FIELD_MAX = 80                     # 確かめ 1：who・need は、それぞれ 80 字以内
+SENTENCE_MAX = 80                  # d（w100-v1）：一文がこれを超えるときだけ、形 B は見る部分のまま
+INTEREST_WORDS = ("関心", "興味")   # c（w100-v1）：この語がある求める相手の文は、関心とみる
 
 # 1-1 の表：目的の種類ごとの候補のラベル（並べる順）。一部は、求めの側が求める相手の文（necessity）のときだけ
 ORDER = {"補完": ("same_kind", "partial", "relational", "same_interest"),
@@ -79,25 +91,30 @@ def prompt(nu, ou):
     return _PH.sub(lambda m: v[m.group(1)], template())
 
 
-def read(r):
-    """1 回の答え → (読めない理由 か None, who, need)。理由：error・length・json・empty・too_long。"""
+def _parse(r):
+    s = str((r or {}).get("text") or "")
+    i, j = s.find("{"), s.rfind("}")
+    try:
+        return json.loads(s[i:j + 1]) if i >= 0 and j > i else None
+    except ValueError:
+        return None
+
+
+def read(r, need_part=None):
+    """1 回の答え → (読めない理由 か None, who, need)。理由：error・length・json・empty・too_long。
+    need_part（w100-v1 の a）：渡せば AI の need を読まず、need はこの見る部分のまま（need の空・長さは見ない）。"""
     if r is None or r.get("text") is None:
         return "error", None, None
     if r.get("finish_reason") == "length":
         return "length", None, None
-    s = str(r.get("text") or "")
-    i, j = s.find("{"), s.rfind("}")
-    try:
-        d = json.loads(s[i:j + 1]) if i >= 0 and j > i else None
-    except ValueError:
-        d = None
+    d = _parse(r)
     if not isinstance(d, dict):
         return "json", None, None
-    who, need = d.get("who"), d.get("need")
+    who, need = d.get("who"), (d.get("need") if need_part is None else need_part)
     if not isinstance(who, str) or not isinstance(need, str) or not who.strip() or not need.strip():
         return "empty", None, None
     who, need = who.strip(), need.strip()
-    if len(who) > FIELD_MAX or len(need) > FIELD_MAX:
+    if len(who) > FIELD_MAX or (need_part is None and len(need) > FIELD_MAX):
         return "too_long", who, need
     return None, who, need
 
@@ -189,13 +206,32 @@ def plan(sel_pid, need_who, ldir, labels, atoms, F, META, bound_for=()):
 
 
 # ── 1-4（機械） ──────────────────────────────────────────────────────────────────
-def ending(kind, label, basis):
-    """1-4 の表：(［求め／関心］, ［終わり］)。補完の同じ関心（2 組目）は［求め］・［関われる］。"""
+def ending(kind, label, basis, rules=WRITE_VERSION, interest=True):
+    """1-4 の表：(［求め／関心］, ［終わり］)。補完の同じ関心（2 組目）は［求め］・［関われる］。
+    w100-v1：b 補う（relational）も資源のときだけ「役立つものを提供できる」・c 共鳴の［関心］は interest（求めが関心）のときだけ。"""
     if kind == "共鳴":
-        return "関心", {"same_interest": END_SAME_INTEREST, "same_field": END_SAME_FIELD}.get(label, END_RELATE)
+        noun = "関心" if (rules != W100 or interest) else "求め"
+        return noun, {"same_interest": END_SAME_INTEREST, "same_field": END_SAME_FIELD}.get(label, END_RELATE)
     if label == "same_kind":
         return "求め", END_PROVIDE if basis == "資源" else END_RELATE
+    if rules == W100 and label == "relational":
+        return "求め", END_PROVIDE if basis == "資源" else END_RELATE
     return "求め", {"partial": END_PART, "relational": END_PROVIDE}.get(label, END_RELATE)
+
+
+def is_interest(c, F):
+    """c（w100-v1）：求めが関心か。目的の文（共鳴の目的の見出しの文）と、「関心」「興味」がある求める相手の文（必要像の文）。"""
+    kind = c["field"].split(".")[1]
+    return kind == "purpose" or (kind == "necessity" and any(w in str(F.get(c["field"]) or "") for w in INTEREST_WORDS))
+
+
+def whole(u):
+    """d（w100-v1）：形 B に入れる句。見る部分の終わりが、句点と空白を除いた一文の終わりと違えば（途中で切れていれば）元の一文。
+    一文が 80 字を超えるときは見る部分のまま。返り値: (句, 一文に替えたか)。"""
+    body = _EDGE_END.sub("", u["sentence"])
+    if u["end"] < len(body) and len(clean(u["sentence"])) <= SENTENCE_MAX:
+        return u["sentence"], True
+    return u["part"], False
 
 
 def clean(t):
@@ -204,13 +240,13 @@ def clean(t):
     return t.replace("「", "『").replace("」", "』")
 
 
-def form_a(kind, label, basis, who, need):
-    noun, end = ending(kind, label, basis)
+def form_a(kind, label, basis, who, need, rules=WRITE_VERSION, interest=True):
+    noun, end = ending(kind, label, basis, rules, interest)
     return f"{{O}}は、{clean(who)}で、{{N}}の「{clean(need)}」という{noun}に、{end}。"
 
 
-def form_b(kind, label, basis, offer_part, need_part):
-    noun, end = ending(kind, label, basis)
+def form_b(kind, label, basis, offer_part, need_part, rules=WRITE_VERSION, interest=True):
+    noun, end = ending(kind, label, basis, rules, interest)
     return f"{{O}}は「{clean(offer_part)}」と書いていて、{{N}}の「{clean(need_part)}」という{noun}に、{end}。"
 
 
@@ -254,23 +290,30 @@ def c2b_hit(text, offer_sentence):
     return any(w not in have for w in words(text[i + len("{O}は"):j]))
 
 
-def check_a(kind, c, nu, ou, r, names, ctx=None):
+def need_is_part(nu, rules=WRITE_VERSION):
+    """a（w100-v1）：求めの見る部分が「人」で終わるか（終わるときは AI の need を使わず見る部分のまま）。"""
+    return rules == W100 and clean(nu["part"]).endswith("人")
+
+
+def check_a(kind, c, nu, ou, r, names, ctx=None, rules=WRITE_VERSION, interest=True):
     """形 A を使ってよいか（確かめ 1〜6・C1・C2・C2b）。返り値: (形 A の文 か None, 外れた理由の一覧, 読めない理由, who, need)。
-    ctx：C2 の材料 {own（見る人＝求める側の文）, other_needs（相手の求めの部品）, title（目的の見出し）}。無ければ C2 は当てない。"""
-    why_read, who, need = read(r)
+    ctx：C2 の材料 {own（見る人＝求める側の文）, other_needs（相手の求めの部品）, title（目的の見出し）}。無ければ C2 は当てない。
+    w100-v1 の a：求めの見る部分が「人」で終われば need は見る部分のまま（need の確かめはしない。who の確かめは今のまま）。"""
+    a = need_is_part(nu, rules)
+    why_read, who, need = read(r, nu["part"] if a else None)
     if why_read:
         return None, ["1"], why_read, who, need
     fails = []
-    if not who.endswith("人") or not need.endswith(("こと", "人")):
+    if not who.endswith("人") or not (a or need.endswith(("こと", "人"))):
         fails.append("2")
     ow, nw = set(words(ou["sentence"])), set(words(nu["sentence"]))
-    if any(w not in ow for w in words(who)) or any(w not in nw for w in words(need)):
+    if any(w not in ow for w in words(who)) or (not a and any(w not in nw for w in words(need))):
         fails.append("3")
-    if not (set(words(who)) & set(words(ou["part"]))) or not (set(words(need)) & set(words(nu["part"]))):
+    if not (set(words(who)) & set(words(ou["part"]))) or not (a or set(words(need)) & set(words(nu["part"]))):
         fails.append("4")
-    if negated(who) != negated(ou["sentence"]) or negated(need) != negated(nu["sentence"]):
+    if negated(who) != negated(ou["sentence"]) or (not a and negated(need) != negated(nu["sentence"])):
         fails.append("5")
-    text = form_a(kind, c["label"], c["basis"], who, need)
+    text = form_a(kind, c["label"], c["basis"], who, need, rules, interest)
     if safe(text, ou["part"] + nu["part"], names):
         fails.append("6")
     if c1_hit(kind, text):
@@ -282,15 +325,44 @@ def check_a(kind, c, nu, ou, r, names, ctx=None):
     return (None if fails else text), fails, None, who, need
 
 
-def assemble(kind, c, nu, ou, r, names, ctx=None):
-    """1 組の文（1-4）。返り値: {a, a_fail, a_read, ai_who, ai_need, b, b_fail, used, sentence}（ai_who・ai_need は AI の答えのまま）。"""
-    a, a_fail, a_read, who, need = check_a(kind, c, nu, ou, r, names, ctx)
-    b = form_b(kind, c["label"], c["basis"], ou["part"], nu["part"])
-    b_fail = (safe(b, ou["part"] + nu["part"], names) + (["C1"] if c1_hit(kind, b) else [])
-              + (["C2"] if ctx is not None and c2_hit(b, (ou["part"], nu["part"]), ctx) else []))
-    used = "A" if a else ("B" if not b_fail else "fallback")
-    return {"a": a, "a_fail": a_fail, "a_read": a_read, "ai_who": who, "ai_need": need, "b": b, "b_fail": b_fail, "used": used,
-            "sentence": a or (b if not b_fail else FALLBACK)}
+def _b_fails(kind, b, offer, need, names, ctx):
+    """形 B の確かめ（6・C1・C2）。offer・need は「　」に入れた句（d では元の一文）。"""
+    return (safe(b, offer + need, names) + (["C1"] if c1_hit(kind, b) else [])
+            + (["C2"] if ctx is not None and c2_hit(b, (offer, need), ctx) else []))
+
+
+def assemble(kind, c, nu, ou, r, names, ctx=None, rules=WRITE_VERSION, F=None):
+    """1 組の文（1-4）。返り値: {a, a_fail, a_read, ai_who, ai_need, b, b_fail, used, sentence}（ai_who・ai_need は AI の答えのまま）。
+    w100-v1：c の［求め／関心］・d の形 B（元の一文の形 B → 見る部分の形 B → 最後の文）。返り値に hits（当たった決まり a〜d）・
+    b_whole（元の一文の形 B）・b_whole_fail を足す（w99-v1 の返り値は前のまま）。"""
+    interest = is_interest(c, F or {}) if rules == W100 and kind == "共鳴" else True
+    a, a_fail, a_read, who, need = check_a(kind, c, nu, ou, r, names, ctx, rules, interest)
+    if need_is_part(nu, rules):                                     # a：AI の need は使っていない（記録は AI の答えのまま）
+        d = _parse(r) if not a_read else None
+        need = d.get("need") if isinstance(d, dict) else None
+    b = form_b(kind, c["label"], c["basis"], ou["part"], nu["part"], rules, interest)
+    b_fail = _b_fails(kind, b, ou["part"], nu["part"], names, ctx)
+    out = {"a": a, "a_fail": a_fail, "a_read": a_read, "ai_who": who, "ai_need": need, "b": b, "b_fail": b_fail}
+    if rules != W100:
+        used = "A" if a else ("B" if not b_fail else "fallback")
+        return {**out, "used": used, "sentence": a or (b if not b_fail else FALLBACK)}
+    (op, oc), (np_, nc) = whole(ou), whole(nu)
+    bw = form_b(kind, c["label"], c["basis"], op, np_, rules, interest) if (oc or nc) else None
+    bw_fail = _b_fails(kind, bw, op, np_, names, ctx) if bw else None
+    if a:
+        used, sentence = "A", a
+    elif bw and not bw_fail:
+        used, sentence = "B", bw
+    elif not b_fail:
+        used, sentence = "B", b
+    else:
+        used, sentence = "fallback", FALLBACK
+    end_w99 = ending(kind, c["label"], c["basis"])[1]
+    hits = [h for h, on in (("a", need_is_part(nu, rules)),
+                            ("b", ending(kind, c["label"], c["basis"], rules, interest)[1] != end_w99),
+                            ("c", kind == "共鳴" and not interest),
+                            ("d", bool(bw) and used == "B" and sentence == bw)) if on]
+    return {**out, "b_whole": bw, "b_whole_fail": bw_fail, "used": used, "sentence": sentence, "hits": hits}
 
 
 def meaning(sentences):
@@ -306,8 +378,8 @@ def meaning(sentences):
 
 
 # ── 1 つの向き ────────────────────────────────────────────────────────────────────
-def direction(send, sel_pid, need_who, ldir, labels, atoms, F, META, names=(), bound_for=()):
-    """1 つの向きの書く段。send(呼び出しの番号, プロンプト) → (答え, 記録の 1 行)。
+def direction(send, sel_pid, need_who, ldir, labels, atoms, F, META, names=(), bound_for=(), rules=WRITE_VERSION):
+    """1 つの向きの書く段。send(呼び出しの番号, プロンプト) → (答え, 記録の 1 行)。rules：規則の版（w99-v1・w100-v1。AI に送る中身は同じ）。
     返り値: 目的ごとの [plan の形 ＋ meaning・cites、chosen の各組に sentence の形・nu・ou・call]。"""
     A = {a["id"]: a for a in atoms}
     res = plan(sel_pid, need_who, ldir, labels, atoms, F, META, bound_for)
@@ -324,15 +396,15 @@ def direction(send, sel_pid, need_who, ldir, labels, atoms, F, META, names=(), b
             call = f"{sel_pid}.w{k:02d}"
             r, _rr = send(call, prompt(nu, ou))
             c.update(call=call, nu=nu, ou=ou, raw=(r or {}).get("text"), finish_reason=(r or {}).get("finish_reason"),
-                     **assemble(p["kind"], c, nu, ou, r, names, ctx))
+                     **assemble(p["kind"], c, nu, ou, r, names, ctx, rules, F))
             sents.append(c["sentence"])
         p["meaning"], p["cites"] = meaning(sents) if sents else (None, [])
     return res
 
 
-def count(wres):
-    """書く段の数（数だけ。文は入れない）。wres: {選ぶ向き: direction の返り値}。"""
-    out = {"version": WRITE_VERSION, "prompt_sha256": SHA256, "schema_sha256": SCHEMA_SHA256, "calls": 0, "form_a_ok": 0,
+def count(wres, rules=WRITE_VERSION):
+    """書く段の数（数だけ。文は入れない）。wres: {選ぶ向き: direction の返り値}。w100-v1 は hits（a〜d が当たった組の数）を足す。"""
+    out = {"version": rules, "prompt_sha256": SHA256, "schema_sha256": SCHEMA_SHA256, "calls": 0, "form_a_ok": 0,
            "form_a_fail": Counter(), "form_a_read": Counter(), "form_b_fail": 0, "fallback": 0, "c2": 0, "c2b": 0, "used": Counter(),
            "states": {}, "candidates": {}, "chosen": {}}
     for pid, res in wres.items():
@@ -351,6 +423,14 @@ def count(wres):
                 out["fallback"] += int(c["used"] == "fallback")
                 out["c2b"] += int("C2b" in c["a_fail"])
                 out["c2"] += int("C2" in c["a_fail"])
+                if rules == W100:
+                    out.setdefault("hits", Counter()).update(c.get("hits") or [])
+                    out["form_b_whole"] = out.get("form_b_whole", 0) + int(c.get("b_whole") is not None)
+                    out["form_b_whole_fail"] = out.get("form_b_whole_fail", 0) + int(bool(c.get("b_whole_fail")))
+    if rules == W100:
+        out.setdefault("hits", Counter())
+        out.setdefault("form_b_whole", 0)
+        out.setdefault("form_b_whole_fail", 0)
     return {k: (dict(sorted(v.items())) if isinstance(v, Counter) else v) for k, v in out.items()}
 
 

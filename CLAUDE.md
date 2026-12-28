@@ -197,6 +197,12 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - C1 は v15 だけ書く段の型の終わりで見る（`write.C1_ENDS`。共鳴・ほか と最後の文が「関われる」で終わるため）。C2 は組ごとにも先に当てて形 B にする（目的の ① をまるごと落とさない）。C2b は形 A だけ
   - PC の一式：`run_t99.py`（6 組：synS・synL → synM・synS10・synM_kyomei → KAORU×PA・出力 `local/t99/`・`--check`・`--resume`・1 回だけ。9 回目の 3 組は段4 を聞き直さず `local/t98/` の答えを返し、組の終わりに札と条件の印が 9 回目と同じか確かめる。`--check` で fugashi・unidic-lite・jsonschema も見る）・`render_t99.py`（目的ごとに形 A・形 B を上下に・外れた理由は架空の組だけ・`fictional_for_claude.html` は架空の 5 組）・README「10 回目」・`config.toml` [t99]。テスト 700〜711
   - **r4 は使わない・求めない。** KAORU×PA の文・答え・画面は `local/` と KAORU の PC だけ。渡すのは PowerShell の数と `fictional_for_claude.html`
+- [ ] 指示書100 順1（言い方の直しと、説明が出ない側も見せる・explain-v16・11 回目の準備）は報告して止まった（`docs/reports/100.md`）。マージと、KAORU が PC で 11 回目（当て直し）をすることは KAORU
+  - 版 explain-v16（`config/explain_v16.toml`・鍵 explain-v16:49d0f99c…。v15 と違うのは版の名前・`[pipeline] write = "w100-v1"`・`display = "d100-v1"` だけ・既定ではない）。本番の流れは起動で断る。explain-v06〜v15・p81 の鍵・動き・表示は main と同じ（テスト 716・719）
+  - 書く段の規則 w100-v1（`write.py`。`rules` を渡したときだけ）：a 求めの見る部分が「人」で終わるときは AI の need を使わず見る部分（need の確かめをしない・who は今のまま）／b「役立つものを提供できる」は根拠が資源のときだけ／c 共鳴の［関心］は目的の文か「関心」「興味」がある求めの文だけ（ほかは［求め］）／d 形 B の句が一文の途中で切れていれば元の一文（80 字まで・確かめは入れた文で・外れたら句の形 B → 最後の文）
+  - 表示の規則 d100-v1（`src/explanation.py` の `DISPLAY_D100`。C5 と同じ形の切り替え・流れのカードだけ）：e 組も欠かせない要素も無い目的でも、分からないことがあれば状態「分からない」で出す／f 目的の欄が無い人の側は「この求めについては、公開の文からは分かりません。」／g「この目的に、つながる意味があります。」。`showable` と並べ直す道は変えていない。保存した表示は描き直さない
+  - PC の一式：`reapply_t100.py`（10 回目の答え `local/t99/`・`local/t98/` に当て直す・サーバーも AI も使わない・選んだ組とプロンプトが 10 回目と同じでなければ止まる・`--check`・出力 `local/t100/`）・`render_t100.py`（形 A・B の並べ書きを外した画面・`fictional_for_claude.html` は架空の 5 組・`kaoru_pa_screens.html` は local だけ）・README「11 回目」・`config.toml` [t100]。テスト 712〜722
+  - **r4 は使わない・求めない。** KAORU×PA の文・画面は `local/` と KAORU の PC だけ。決定ログ（§5）はオペレーションのトークが書く
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

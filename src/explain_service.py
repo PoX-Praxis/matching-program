@@ -57,6 +57,15 @@ def _paragraph_part():
 
 X.PARAGRAPH_PART = _paragraph_part
 
+
+def _display_d100():
+    """いまの版の設定に、表示の規則 d100-v1（指示書100）があるか。表示の側の e〜g が使う（無ければ前のまま）。"""
+    from explain_pipeline import runtime as RT
+    return RT.display(runtime()) == "d100-v1"
+
+
+X.DISPLAY_D100 = _display_d100
+
 BACKENDS = ("hf_jobs", "local_http")
 BACKEND_ENV = "POX_EXPLAIN_BACKEND"
 ENDPOINT_ENV, ENDPOINT_KEY_ENV = "POX_EXPLAIN_ENDPOINT", "POX_EXPLAIN_ENDPOINT_KEY"

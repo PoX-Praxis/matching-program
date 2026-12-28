@@ -50,7 +50,7 @@ from test_t94 import GPU  # noqa: E402
 from test_t95 import EXTRA, KEYS_MAIN  # noqa: E402
 from test_t96 import KEY_V12, KEY_V13, _spy, _strip  # noqa: E402
 from test_t97 import KEY_V14  # noqa: E402
-from test_t98 import COMPONENTS_MAIN, COUNT_RE, _components, _visible  # noqa: E402
+from test_t98 import COUNT_RE, TEMPLATES_MAIN, _components, _visible  # noqa: E402
 
 KEY_V15 = "explain-v15:30665fde8e13e58d5882766034f1810cd8e2b19c2a9692386951b25d543fd203"
 NAMES = ("架空の一", "架空の二")
@@ -884,10 +884,10 @@ def test_t711_keys_behavior_components_readme(tmp_path, monkeypatch):
     import explanation as X
     for v, k in {**KEYS_MAIN, "explain-v12": KEY_V12, "explain-v13": KEY_V13, "explain-v14": KEY_V14, "explain-v15": KEY_V15}.items():
         assert RT.version_key(RT.load(env={}, version=v), X.SCHEMA_VERSION, X.RELATION_RULE_VERSION) == k
-    assert set(RT.VERSIONS) == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14", "explain-v15"}
+    assert set(RT.VERSIONS) - {"explain-v16"} == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14", "explain-v15"}   # v16 は test_t100
     for v in RT.VERSIONS:                                                                 # explain-v15 のほかは書く段にならない
-        assert (RT.write(RT.load(env={}, version=v)) is not None) == (v == "explain-v15")
-    assert _components() == (24, COMPONENTS_MAIN)                                        # 本番の画面の部品は main と同じ
+        assert (RT.write(RT.load(env={}, version=v)) is not None) == (v in ("explain-v15", "explain-v16"))   # v16 は指示書100
+    assert _components(False) == (23, TEMPLATES_MAIN)                                    # 本番の画面のテンプレートは main と同じ（表示は test_t100 の 716）
     # explain-v14 の動き：書く段を通らず、前と同じ選ぶ段のプロンプトを送る（偽の推論先）
     v14 = RT.load(env={}, version="explain-v14")
     spec = SY.all_pairs()["synS"]

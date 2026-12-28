@@ -101,7 +101,7 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     WR = None
     if write:                                                              # 書く段（指示書99）の版のときだけ読む（ほかの版は前のまま）
         from . import write as WR
-        if write != WR.WRITE_VERSION or not questions or select_sha != WR.SHA256:
+        if write not in WR.WRITE_VERSIONS or not questions or select_sha != WR.SHA256:
             raise ValueError("書く段は、質問の方式・書く段のプロンプト・知っている規則の版のときだけ")
     rules = QS.rules_of(label_sha, questions if isinstance(questions, str) else None) if questions else None   # 指示書96
     rec = {"pair": spec["id"], "t_start": round(clock() - origin, 3), "machine": {}, "requests": [], "counts": {}}
@@ -209,7 +209,7 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
                 rec["requests"].append(rr)
                 return r, rr
             t = clock()
-            wres[pid] = WR.direction(wsend, pid, nw, ldir, labels, atoms, F, META, spec.get("names") or (), bound_for)
+            wres[pid] = WR.direction(wsend, pid, nw, ldir, labels, atoms, F, META, spec.get("names") or (), bound_for, rules=write)
             rec["machine"]["write_" + pid] = round(clock() - t, 4)          # AI の答えを待つ時間を含む（呼び出しの時間は requests）
             out["write"][pid] = wres[pid]
     # 選ぶ・まとめるの段（組の中では順に）
@@ -256,7 +256,7 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     if guards:
         rec["counts"]["guards"] = {"version": guards, "c4_labels": gcount["c4_labels"], "cards": gcount_card}
     if write:
-        rec["counts"]["write"] = WR.count(wres)
+        rec["counts"]["write"] = WR.count(wres, write)
         rec["counts"]["chosen"] = dict(rec["counts"]["write"]["chosen"])
     else:
         rec["counts"]["chosen"] = {pid: sum(len(s["chosen"]) for s in sel[pid].values()) for pid in SELECT_IDS}

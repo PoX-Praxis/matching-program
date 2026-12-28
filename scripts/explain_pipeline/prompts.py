@@ -36,6 +36,8 @@ QUESTIONS_FILE_V03 = os.path.join(_ROOT, "docs", "prompts", "explanation_questio
 QUESTIONS_SHA256_V03 = "d0955de90721a68ba0e04b8c661fa730cdc7de4dde9d245ba092ca717d68f97d"  # 質問 v0.3（v0.2 ＋ 節 PAIR R・R・EX R）
 LABEL_FILES = {LABEL_SHA256: LABEL_FILE, LABEL_SHA256_V04: LABEL_FILE_V04,             # 版の設定の sha256 → ファイル
                QUESTIONS_SHA256: QUESTIONS_FILE, QUESTIONS_SHA256_V02: QUESTIONS_FILE_V02, QUESTIONS_SHA256_V03: QUESTIONS_FILE_V03}
+WRITE_FILE = os.path.join(_ROOT, "docs", "prompts", "explanation_write_v0.1.txt")      # 指示書99（explain-v15 の文を書く段。write.py が読む）
+WRITE_SHA256 = "433251ef6c569f1d6b844936a3ea1406392f5956ca3a51daf1a6ceb4b7060620"    # 文を書く段 v0.1（指示書99 §1-3 の文のまま。選ぶ段ではない）
 LABEL_BATCHED = (LABEL_SHA256_V04,)                                                      # 小分けで読ませるラベルのプロンプト
 # ラベル v0.3 の区分けごとの一覧（v0.4 ではモデルに見せず、機械が答えを確かめるのに使う。合わなければ unclear に下げる）
 CELL_LINKS = {"A": ("same_kind", "relational", "partial", "same_interest", "topic_only", "irrelevant", "unclear"),

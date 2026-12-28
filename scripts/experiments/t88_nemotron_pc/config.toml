@@ -124,6 +124,20 @@ source_sha256 = "018235232543a730603eaad00b43a4b1afe3de413bf76247ccd651f8003eea3
 max_calls = { synS = 17, synL = 98, kaoru_pa = 92 }   # 指示書98 §1-1 の 3 の表。架空の組は数え直して違えば止める。KAORU×PA は並べるだけ
 mem_every = 10                # 8 回目と同じ
 
+[t99]
+# 10 回目（指示書99）：段5 を小さくした explain-v15 で、6 組を 1 回ずつ（run_t99.py）。段4（質問 v0.3・規則 q95-v3・候補 A・確かめ g89-v1・
+# ラベルの語を消す）は explain-v14 と同じ。段5 は文を書く段（規則の版 w99-v1・1 回の上限 300 token は版の設定のまま）。
+# 9 回目の 3 組（synS・synL・KAORU×PA）は、段4 の答えを local/t98/<組>/ から読んで使い、段5 だけを流す（段4 は聞き直さない・9 回目の記録は書き換えない）。
+# 架空の新しい 3 組（synM・synS10・synM_kyomei）は段4 から流す。順は synS・synL → synM・synS10・synM_kyomei → KAORU×PA（コードで決める）。
+# モデル・入れ物・起動の設定（主メモリの設定は [t95] の server_extra＝start_server.py --t95）・生成の設定は 8・9 回目と同じ
+version = "explain-v15"
+question_max_tokens = 1000    # 8・9 回目と同じ。上限で止まれば形の失敗
+out = "t99"                   # 出力（リポジトリの local/ の下）。組ごとに local/t99/<組>/。記録があれば流さない（1 回だけ。途中で止まったら --resume）
+t98 = "t98"                   # 段4 の答えを読む 9 回目の出力（local/t98/。読むだけ）
+source = "data/explanation_bench/synthetic_v1.json"
+source_sha256 = "018235232543a730603eaad00b43a4b1afe3de413bf76247ccd651f8003eea37"
+mem_every = 10                # 8・9 回目と同じ
+
 [grammar]
 # 出力の形（JSON）を、プロンプトの外の文法の縛りで守らせる（指示書76 と同じ考え：項目・並び・ラベルの値だけを縛る。句の長さや中身は縛らない）
 label = "schemas/label_v0.3.schema.json"

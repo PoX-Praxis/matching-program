@@ -532,7 +532,7 @@ def test_t698_keys_and_components_same_as_main(tmp_path, monkeypatch):
     import explanation as X
     for v, k in {**KEYS_MAIN, "explain-v12": KEY_V12, "explain-v13": KEY_V13, "explain-v14": KEY_V14}.items():
         assert RT.version_key(RT.load(env={}, version=v), X.SCHEMA_VERSION, X.RELATION_RULE_VERSION) == k
-    assert set(RT.VERSIONS) == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14"}
+    assert set(RT.VERSIONS) - {"explain-v15"} == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14"}   # explain-v15 は指示書99（test_t99）
     assert _components() == (24, COMPONENTS_MAIN)                                     # 本番の画面の部品は main と同じ
     before = {k: getattr(X, k) for k in ("render_symbolic", "personalize", "incoming_html", "check", "render", "STATE_TEXT")}
     st = copy.deepcopy(X.STATE_TEXT)

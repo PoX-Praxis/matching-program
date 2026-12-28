@@ -136,9 +136,11 @@ def new_counts():
             "c4_labels": 0, "c4_elements": 0, "c5": 0, "dropped": 0}
 
 
-def guard_card(card, viewer_who, F, META, atoms, counts=None, details=None):
+def guard_card(card, viewer_who, F, META, atoms, counts=None, details=None, c1_ends=None):
     """カード 1 枚に C1〜C4 を当てる（C5 は数えるだけ）。返り値: (新しいカード, 数)。details（任意の list）には、
-    当たった目的ごとの中身（語など。手元だけ）を足す。カードの JSON の形は変えない。"""
+    当たった目的ごとの中身（語など。手元だけ）を足す。カードの JSON の形は変えない。
+    c1_ends：C1 で見る語尾（{目的の種類: その種類の ① にあってはいけない語尾}）。無ければ選ぶ段 v0.3・v0.4 の型
+    （補完に RESONANCE_ENDS・共鳴に COMPLEMENT_ENDS。前のまま）。書く段（指示書99・explain-v15）は、その段の型（write.C1_ENDS）を渡す。"""
     import copy
     counts = counts if counts is not None else new_counts()
     out = copy.deepcopy(card)
@@ -171,7 +173,10 @@ def guard_card(card, viewer_who, F, META, atoms, counts=None, details=None):
                 why.append("c4")
             if real:
                 t = m["text"]
-                ends = RESONANCE_ENDS if p["kind"] == "補完" else COMPLEMENT_ENDS if p["kind"] == "共鳴" else ()
+                if c1_ends is None:
+                    ends = RESONANCE_ENDS if p["kind"] == "補完" else COMPLEMENT_ENDS if p["kind"] == "共鳴" else ()
+                else:
+                    ends = tuple(c1_ends.get(p["kind"], ()))
                 if any(e in t for e in ends):
                     counts["c1"] += 1
                     why.append("c1")

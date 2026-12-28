@@ -28,7 +28,8 @@ VERSIONS = {"explain-v06": os.path.join(_ROOT, "config", "explain_v06.toml"), "p
             "explain-v11-low": os.path.join(_ROOT, "config", "explain_v11_low.toml"),   # 指示書92（質問 v0.2・質問の段だけ low。既定ではない）
             "explain-v12": os.path.join(_ROOT, "config", "explain_v12.toml"),           # 指示書95（質問 v0.3・規則 q95-v1。既定ではない）
             "explain-v13": os.path.join(_ROOT, "config", "explain_v13.toml"),           # 指示書96（質問 v0.3・規則 q95-v2＝R なし。既定ではない）
-            "explain-v14": os.path.join(_ROOT, "config", "explain_v14.toml")}           # 指示書97（質問 v0.3・規則 q95-v3＝M5・M6・渡す言葉。既定ではない）
+            "explain-v14": os.path.join(_ROOT, "config", "explain_v14.toml"),           # 指示書97（質問 v0.3・規則 q95-v3＝M5・M6・渡す言葉。既定ではない）
+            "explain-v15": os.path.join(_ROOT, "config", "explain_v15.toml")}           # 指示書99（段4 は v14 のまま・文を書く段 w99-v1。既定ではない）
 EFFORTS = ("low", "medium", "high")                                     # reasoning_effort の値
 PLACEMENT_ENV = {"n_gpu_layers": "POX_EXPLAIN_N_GPU_LAYERS", "n_cpu_moe": "POX_EXPLAIN_N_CPU_MOE"}
 CELLS_ENV = "EXPLAIN_CELLS"
@@ -89,6 +90,7 @@ def load(path=None, env=None, version=None):
         raise ValueError("同時の数は 1（報告80）")
     label_batch(cfg)                                                    # ラベルのプロンプトと小分けの設定が合うか（合わなければ ValueError）
     questions(cfg)                                                      # 質問の方式の設定が合うか（指示書91。合わなければ ValueError）
+    write(cfg)                                                          # 文を書く段の設定が合うか（指示書99。合わなければ ValueError）
     cfg["_path_sha256"] = file_sha256(path)
     return cfg
 
@@ -121,14 +123,46 @@ def questions(cfg):
             raise ValueError("質問のプロンプトと規則の版が合わない（q95-v1・q95-v2・q95-v3 は質問 v0.3・q91-v2 は v0.1／v0.2）")
         if cfg["pipeline"]["cells"] != "A":
             raise ValueError("質問の方式は候補 A だけ")
-        if not PR.is_select_v05(cfg["prompts"]["select_sha256"]):
-            raise ValueError("質問の方式の選ぶ段は v0.5")
+        if not PR.is_select_v05(cfg["prompts"]["select_sha256"]) and not _is_write_prompt(cfg):
+            raise ValueError("質問の方式の選ぶ段は v0.5（文を書く段の版は、書く段のプロンプト）")
     if cfg["pipeline"].get("question_max_tokens") is not None and not v:
         raise ValueError("質問の段の上限は質問の方式のときだけ")
     e = cfg["pipeline"].get("question_reasoning_effort")
     if e is not None and (not v or e not in EFFORTS):
         raise ValueError("質問の段の考える深さは、質問の方式のときだけ・low／medium／high")
     return v
+
+
+def _is_write_prompt(cfg):
+    from . import prompts as PR
+    return cfg["prompts"]["select_sha256"] == PR.WRITE_SHA256
+
+
+def write(cfg):
+    """文を書く段（指示書99・`[pipeline] write` に規則の版）。無ければ None（選ぶ段のまま）。書く段は質問の方式のときだけ・
+    [prompts] select_sha256 は書く段のプロンプト（docs/prompts/explanation_write_v0.1.txt）。合わなければ ValueError。
+    write.py は、書く段の版のときだけ読む（ほかの版は前のまま）。"""
+    v = str(cfg["pipeline"].get("write") or "").strip() or None
+    if bool(v) != _is_write_prompt(cfg):
+        raise ValueError("選ぶ段のプロンプトと文を書く段の設定が合わない")
+    if v:
+        from . import write as WR
+        if v != WR.WRITE_VERSION:
+            raise ValueError("知らない文を書く段の規則の版")
+    if v and not (str(cfg["pipeline"].get("questions") or "").strip()):
+        raise ValueError("文を書く段は質問の方式のときだけ")
+    if cfg["pipeline"].get("write_max_tokens") is not None and not v:
+        raise ValueError("文を書く段の上限は、文を書く段のときだけ")
+    return v
+
+
+def write_max_tokens(cfg):
+    """文を書く段の 1 回の上限（指示書99 §1-3。`[pipeline] write_max_tokens`）。無ければ write.MAX_TOKENS（300）。"""
+    n = cfg["pipeline"].get("write_max_tokens")
+    if n is not None:
+        return int(n)
+    from . import write as WR
+    return WR.MAX_TOKENS
 
 
 def question_max_tokens(cfg):
@@ -173,6 +207,9 @@ def _strip_part(cfg):
             + ([question_max_tokens(cfg)] if question_max_tokens(cfg) else [])
         if question_reasoning_effort(cfg):                             # 質問の段だけの考える深さ（指示書92）。無い版の鍵は前と同じ
             out["questions"].append({"reasoning_effort": question_reasoning_effort(cfg)})
+    if write(cfg):                                                     # 文を書く段（指示書99）：規則の版・答えの形・上限。無い版の鍵は前と同じ
+        from . import write as WR
+        out["write"] = [write(cfg), WR.SCHEMA_SHA256, write_max_tokens(cfg)]
     return out
 
 
@@ -249,6 +286,12 @@ def _questions_record(cfg):
             **({"reasoning_effort": question_reasoning_effort(cfg)} if question_reasoning_effort(cfg) else {})}
 
 
+def _write_record(cfg):
+    from . import write as WR
+    return {"rules": write(cfg), "prompt_sha256": cfg["prompts"]["select_sha256"], "schema_sha256": WR.SCHEMA_SHA256,
+            "max_tokens": write_max_tokens(cfg)}
+
+
 def version_record(cfg, backend, gpu=None, code_commit=None, extra=None):
     """カードごとに残す版の記録（根幹 §4-4・指示書81 §2-3）。数と名前と時刻だけ（文は入れない）。"""
     m, e = cfg["model"], cfg["engine"]
@@ -267,6 +310,7 @@ def version_record(cfg, backend, gpu=None, code_commit=None, extra=None):
            "strip_label_words": strip_label_words(cfg), **({"guards": guards(cfg)} if guards(cfg) else {}),
            **({"label_batch": label_batch(cfg)} if label_batch(cfg) else {}),
            **({"questions": _questions_record(cfg)} if questions(cfg) else {}),
+           **({"write": _write_record(cfg)} if write(cfg) else {}),
            "backend": backend, "config_sha256": cfg.get("_path_sha256"),
            "code_commit": code_commit, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     rec.update(extra or {})

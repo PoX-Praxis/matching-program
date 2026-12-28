@@ -12,7 +12,9 @@
 - 質問の方式（指示書91・questions=True。explain-v10）：ラベルの段の代わりに、向きごとに求めの質問（部品ごと）と組の質問（1 組ずつ）を
   順に送る。答えの形は JSON スキーマで縛る（推論先に schema を渡す）。ラベルは機械の判定表で決め、AI の答えのまま（link）と
   確かめの後（final）の 2 つを残す。形の失敗が送った回数の 1 割を超えた向きは、選ぶ段も送らない。選ぶ段は v0.5。
-  条件の印（追補1）が違う・分からないの組は記録だけして、選ぶ段にもカードにも渡さない"""
+  条件の印（追補1）が違う・分からないの組は記録だけして、選ぶ段にもカードにも渡さない
+- 文を書く段（指示書99・write=規則の版。explain-v15）：選ぶ段の代わりに、機械が目的ごとに根拠の組を 2 組まで選び、AI には 1 回に 1 組、
+  選んだ組の二つの一文と見る部分だけを送る（write.py）。文の骨組みは機械。段4（質問）は前のまま"""
 import json
 import re
 import threading
@@ -77,7 +79,7 @@ def _call(endpoint, stage, pid, prompt, max_tokens, origin, clock, schema=None, 
 
 def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, origin=0.0, clock=time.time, cells=("A", "B", "C"),
              label_sha=None, select_sha=None, bound_for_no_purpose=False, strip_label_words=False, guards=None, label_batch=None,
-             questions=False, question_max_tokens=None, question_effort=None):
+             questions=False, question_max_tokens=None, question_effort=None, write=None, write_max_tokens=None):
     """1 組。spec: {"id", "a", "b", "people": {"A": {"name", "tag"}, "B": …}, "names": [表示名…]}。
     bound_for_no_purpose: 目的の欄が無い人の縛りの目的を足す（指示書81 追補1 §3-3。既定は切る）。
     strip_label_words: ① からラベルの語を機械で消してから確かめる（2026-11-26。既定は切る）。
@@ -87,11 +89,20 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     question_max_tokens: 質問の段の出力の上限（指示書91 追補2 §1。None なら max_tokens。選ぶ段は max_tokens のまま）。
     question_effort: 質問の段だけの reasoning_effort（指示書92 §3。None なら推論先の設定のまま。選ぶ段は推論先の設定のまま）。
     質問のファイルは label_sha で選ぶ（質問 v0.1・v0.2。None なら v0.1）。
+    write: 文を書く段の規則の版（指示書99・explain-v15。None なら選ぶ段のまま）。質問の方式のときだけ。select_sha は書く段のプロンプト。
+    write_max_tokens: 書く段の 1 回の上限（None なら write.MAX_TOKENS）。
     返り値: (outputs, record)。outputs には文、record には数と時刻だけ（確かめの中身の語は outputs["guards"] にだけ）。"""
     if guards and guards != GD.GUARD_VERSION:
         raise ValueError("知らない確かめの版")
     if questions and (label_batch or tuple(cells) != ("A",)):
         raise ValueError("質問の方式は候補 A だけ・小分けなし")
+    if not write and select_sha == PR.WRITE_SHA256:
+        raise ValueError("書く段のプロンプトは、書く段の規則の版（write）と一緒に使う")
+    WR = None
+    if write:                                                              # 書く段（指示書99）の版のときだけ読む（ほかの版は前のまま）
+        from . import write as WR
+        if write != WR.WRITE_VERSION or not questions or select_sha != WR.SHA256:
+            raise ValueError("書く段は、質問の方式・書く段のプロンプト・知っている規則の版のときだけ")
     rules = QS.rules_of(label_sha, questions if isinstance(questions, str) else None) if questions else None   # 指示書96
     rec = {"pair": spec["id"], "t_start": round(clock() - origin, 3), "machine": {}, "requests": [], "counts": {}}
 
@@ -175,6 +186,8 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
             all_labels = labels
         if guards:                                                         # C4：否定の句だけの組を根拠に数えない
             labels, gcount["c4_labels"] = GD.filter_labels(labels, A, F)
+        if write:                                                          # 書く段（指示書99）：選ぶ段のプロンプトは作らない
+            return all_labels, labels, {}, {}, {}
         ssha = select_sha or PR.SELECT_SHA256                              # 版の選ぶ段（explain-v06 は v0.1・p81 は v0.2）
         sp, pairs, meta = PR.select_prompts(atoms, labels, F, META, bound_for, file=PR.select_file(ssha), sha=ssha)
         return all_labels, labels, sp, pairs, meta
@@ -186,8 +199,23 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
         rec["questions"] = {pid: {"needs": list(r["needs"].values()), "pairs": list(r["pairs"].values()), **r["counts"]}
                             for pid, r in qres.items()}
     rec["counts"]["select_pairs"] = {pid: sum(1 for p in pairs.values() if p["prompt"] == pid) for pid in SELECT_IDS}
+    wres = {}
+    if write:                                                              # 書く段（指示書99）：向きごとに、目的ごとに 2 組まで・1 回に 1 組
+        out["write"] = {}
+        for pid, nw, _ow, ldir in PR.SELECT_DIRS:
+            def wsend(cid, prompt):
+                r, rr = _call(endpoint, "write", cid, prompt, write_max_tokens or WR.MAX_TOKENS, origin, clock,
+                              schema={"name": WR.SCHEMA_NAME, "schema": WR.SCHEMA})
+                rec["requests"].append(rr)
+                return r, rr
+            t = clock()
+            wres[pid] = WR.direction(wsend, pid, nw, ldir, labels, atoms, F, META, spec.get("names") or (), bound_for)
+            rec["machine"]["write_" + pid] = round(clock() - t, 4)          # AI の答えを待つ時間を含む（呼び出しの時間は requests）
+            out["write"][pid] = wres[pid]
     # 選ぶ・まとめるの段（組の中では順に）
     for pid, _need, _offer, ldir in PR.SELECT_DIRS:
+        if write:
+            break
         if ldir in failed:                                                 # ラベルの段が失敗した向きは、選ぶ段も送らない（指示書90）
             out["select"][pid] = {"text": None, "reasoning": None, "skipped": "label_failed"}
             continue
@@ -197,6 +225,17 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
 
     def cards():
         fix = {}
+        if write:                                                          # 書く段（指示書99）：カードの形は前と同じ
+            people = {w: {**spec["people"][w], "has_purposes": FL.has_purposes(spec["a" if w == "A" else "b"])} for w in ("A", "B")}
+            cs = {w: WR.make_card(w, people, F, META, atoms, wres, label_sha or PR.LABEL_SHA256, select_sha,
+                                  generation=spec.get("generation")) for w in ("A", "B")}
+            if guards:
+                gd = {}
+                for w in ("A", "B"):
+                    gd[w] = []
+                    cs[w], _ = GD.guard_card(cs[w], w, F, META, atoms, gcount_card[w], gd[w], c1_ends=WR.C1_ENDS)
+                out["guards"] = gd
+            return None, cs, fix
         sel = {pid: CD.select(out["select"][pid]["text"], meta[pid], atoms, spec.get("names") or (), strip_labels=strip_label_words,
                               counter=fix, label_re=CD.LABEL_WORD_RE_Q if questions else None) for pid in SELECT_IDS}
         people = {w: {**spec["people"][w], "has_purposes": FL.has_purposes(spec["a" if w == "A" else "b"])} for w in ("A", "B")}
@@ -216,8 +255,12 @@ def run_pair(spec, endpoint, direction_parallel=False, max_tokens=MAX_TOKENS, or
     sel, out["cards"], fix = machine("card", cards)
     if guards:
         rec["counts"]["guards"] = {"version": guards, "c4_labels": gcount["c4_labels"], "cards": gcount_card}
-    rec["counts"]["chosen"] = {pid: sum(len(s["chosen"]) for s in sel[pid].values()) for pid in SELECT_IDS}
-    rec["counts"]["select_ok"] = {pid: sum(1 for s in sel[pid].values() if s["ok"]) for pid in SELECT_IDS}
+    if write:
+        rec["counts"]["write"] = WR.count(wres)
+        rec["counts"]["chosen"] = dict(rec["counts"]["write"]["chosen"])
+    else:
+        rec["counts"]["chosen"] = {pid: sum(len(s["chosen"]) for s in sel[pid].values()) for pid in SELECT_IDS}
+        rec["counts"]["select_ok"] = {pid: sum(1 for s in sel[pid].values() if s["ok"]) for pid in SELECT_IDS}
     rec["counts"]["form_fixes"] = fix            # bare_no・add_period・ids_removed（消した番号の数）・meaning_end_ng・label_words_removed
     rec["counts"]["bound_for"] = list(bound_for)
     rec["t_end"] = round(clock() - origin, 3)

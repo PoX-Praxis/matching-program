@@ -321,4 +321,5 @@ def test_t566_isolation():
             assert "explain_pipeline" not in open(os.path.join(ROOT, "src", name), encoding="utf-8").read(), name
     d = os.path.join(ROOT, "scripts", "explain_pipeline")
     assert set(HJ.CODE) >= {os.path.join("scripts", "explain_pipeline", n) for n in os.listdir(d)
-                            if n.endswith(".py") and n not in ("hf_job.py", "synthetic.py", "runtime.py", "hfjobs.py")}
+                            if n.endswith(".py") and n not in ("hf_job.py", "synthetic.py", "runtime.py", "hfjobs.py",
+                                                               "write.py")}   # write.py は explain-v15（指示書99・PC の実験だけ）。ジョブの一式は main のまま

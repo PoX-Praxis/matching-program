@@ -1,5 +1,5 @@
 # 説明の生成の版 explain-v12（指示書95）。explain-v11 との違いは、質問のファイルと規則の版だけ：質問 v0.3
-# （docs/prompts/explanation_questions_v0.3.txt。v0.2 ＋ 節 R・EX R。ほかは一字同じ）・規則の版 q95-v1（q91-v2 ＋ 機械の決まり M1〜M4・
+# （docs/prompts/explanation_questions_v0.3.txt。v0.2 ＋ 節 PAIR R・R・EX R。ほかは一字同じ）・規則の版 q95-v1（q91-v2 ＋ 機械の決まり M1〜M4・
 # 判定表の直し（行いで A3 が「はい」なら 補う）・札が 同じ の組にだけ聞き直しの質問 R）。答えの形は questions.SCHEMAS ＋ R（q_r）。
 # 考える深さ・上限・選ぶ段・確かめは explain-v11 と同じ。本番の既定ではない（既定は explain-v07）。POX_EXPLAIN_VERSION=explain-v12 で選ぶ。
 # 以下は explain-v11 の説明：
@@ -56,7 +56,7 @@ ctx_size = 40960
 parallel = 1
 
 [prompts]
-label_sha256 = "05866b85311635ef3a9899276877324b66911e0781f3be7cd71bcb23a8523637"    # 質問 v0.3（指示書95。v0.2 ＋ 節 R・EX R）
+label_sha256 = "d0955de90721a68ba0e04b8c661fa730cdc7de4dde9d245ba092ca717d68f97d"    # 質問 v0.3（指示書95・追補1。v0.2 ＋ 節 PAIR R・R・EX R）
 select_sha256 = "4f0e88483d83705736e0ae223b118a276cab31b078b38a0401b1ff2324552e78"   # prompt_select_v0.5（指示書91。v0.4 ＋ same_field・fails_if を外す）
 
 [pipeline]

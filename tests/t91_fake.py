@@ -48,7 +48,7 @@ def parse_prompt(prompt):
         sent = _between(prompt, "文の全体：「", "」\n見る部分：「")
         part = _between(prompt, "」\n見る部分：「", "」\n\n質問ごとに")
         return {"stage": "need", "fields": fields, "sentence": sent, "part": part, "need_part": part}
-    if prompt.startswith(s["PAIR"].split("@@")[0]):
+    if prompt.startswith(s["PAIR"].split("@@")[0]) or prompt.startswith(QS.sections(QS.SHA256_V03)["PAIR R"].split("@@")[0]):
         return {"stage": "pair", "fields": fields,
                 "need_sentence": _between(prompt, "求めの文：「", "」\n　見る部分：「"),
                 "need_part": _between(prompt, "」\n　見る部分：「", "」\n相手の文：「"),

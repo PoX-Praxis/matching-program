@@ -24,7 +24,7 @@ v0.2 の求めの例（節「EX 求め」）は、N1〜N3 をすべて聞くと�
 q95-v1 のときだけ、組の質問の答えを読んだ後・判定表の前に、次を当てる（どれも札を弱くするほうにだけ。AI の答えも残す）
 - 機械の決まり M1〜M4（machine_rules）：答えを「いいえ」にする。変えた答えと決まりは組の記録の ruled に残す
 - 判定表の直し（decide95）：求めが行いのとき、A3 が「はい」なら、A1・A2 が「はい」でも 補う
-- 聞き直しの質問 R（ask_r）：上の後の札が 同じ の組にだけ、別の 1 回で聞く（節 R・EX R を PAIR の節の形に入れる）。
+- 聞き直しの質問 R（ask_r）：上の後の札が 同じ の組にだけ、別の 1 回で聞く（節 R・EX R を、R 専用の頭の節 PAIR R に入れる。指示書95 追補1）。
   いいえ → 同じ／はい・わからない・形の失敗 → 一部（理由 R）。写した語句は求めの文にあるかを確かめて記録だけ（同じには戻さない）
 - 組の記録に、決まりを入れない札（label_model_norules：q91-v2 の判定表・AI の答えのまま）と、R の前の札（label_model_pre_r・
   label_pre_r）も残す。q91-v2 の記録は前と一字同じ（足す欄は q95-v1 のときだけ）"""
@@ -44,7 +44,7 @@ SHA256 = "acb05d68bcf5d4056123d4658198219d02bc281fa4a69e35af73fb2403a1b153"   # 
 FILE_V02 = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v0.2.txt")
 SHA256_V02 = "9d48f1408aa80382cdf6f7d6f38ce781bf619d095d34fa10fb673dee3b2e46ed"   # 指示書92 の質問 v0.2（直さない）
 FILE_V03 = os.path.join(_ROOT, "docs", "prompts", "explanation_questions_v0.3.txt")
-SHA256_V03 = "05866b85311635ef3a9899276877324b66911e0781f3be7cd71bcb23a8523637"   # 指示書95 の質問 v0.3（v0.2 ＋ 節 R・EX R。直さない）
+SHA256_V03 = "d0955de90721a68ba0e04b8c661fa730cdc7de4dde9d245ba092ca717d68f97d"   # 指示書95 の質問 v0.3（v0.2 ＋ 節 PAIR R・R・EX R。追補1 で PAIR R を足した。直さない）
 FILES = {SHA256: FILE, SHA256_V02: FILE_V02, SHA256_V03: FILE_V03}   # 質問のファイル（sha256 → ファイル）
 NEED_EXAMPLES = "EX 求め"         # 求めの例の節（v0.2・v0.3。N1〜N3 をすべて聞くときだけ足す）
 RULES_VERSION = "q91-v2"          # 語句の確かめ・判定表・形の確かめ・先に外す・条件の印の規則の版（版の鍵に入る。v2 は追補1）
@@ -189,9 +189,10 @@ def pair_prompt(need_sentence, need_part, offer_sentence, offer_part, kind, with
 
 
 def r_prompt(need_sentence, need_part, offer_sentence, offer_part, sha=SHA256_V03):
-    """聞き直しの質問 R のプロンプト（指示書95 §4）：PAIR の節の形に、質問 R・例 EX R・答えの形 R_quote・R を入れる。"""
+    """聞き直しの質問 R のプロンプト（指示書95 §4・追補1）：R 専用の頭の節 PAIR R に、質問 R・例 EX R・答えの形 R_quote・R を入れる
+    （PAIR の頭の need_quote・相手の文から写す指示は入れない）。"""
     s = sections(sha)
-    return _fill(s["PAIR"], {"NEED_SENTENCE": need_sentence, "NEED_PART": need_part, "OFFER_SENTENCE": offer_sentence,
+    return _fill(s["PAIR R"], {"NEED_SENTENCE": need_sentence, "NEED_PART": need_part, "OFFER_SENTENCE": offer_sentence,
                              "OFFER_PART": offer_part, "QUESTIONS": s["R"], "EXAMPLES": s["EX R"], "FORMAT": fmt(R_FIELDS)})
 
 

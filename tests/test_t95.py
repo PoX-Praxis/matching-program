@@ -2,7 +2,8 @@
 テスト 665〜674。r3 の練習用（架空の文）・架空の短い文・偽の llama-server だけを使う。モデルは動かさない。
 試験用（local/t94/）は読まない（置いた写しを開かないことも確かめる）。KAORU×PA の入力は読まない。
 
-665 質問 v0.3 は v0.2 ＋ 指示書95 §4 の 2 つの節（一字同じ）・sha256・節 R と EX R のほかは v0.2 と同じ・規則の版は質問のファイルで決まる
+665 質問 v0.3 は v0.2 ＋ 追補1 の節 PAIR R ＋ 指示書95 §4 の 2 つの節（一字同じ）・sha256・足した 3 つの節のほかは v0.2 と同じ・
+    規則の版は質問のファイルで決まる
 666 機械の決まり M1〜M4 の境（語の一覧・関心の欄・終わりの形・求めの語）・答えを「いいえ」にするだけ・判定表の直し（§3）の境・
     判定表の全組み合わせ（scripts/t95_table_check.py が 0 で終わる）
 667 聞き直しの質問 R：同じ の組だけ別の 1 回で聞く・R の答え → 札（いいえ 同じ・はい／わからない／形の失敗 一部）・写した語句は
@@ -45,7 +46,7 @@ from test_t94 import GPU, _serve_drop  # noqa: E402
 
 Y, N, U = QS.YES, QS.NO, QS.UNK
 V02_SHA = "9d48f1408aa80382cdf6f7d6f38ce781bf619d095d34fa10fb673dee3b2e46ed"
-V03_SHA = "05866b85311635ef3a9899276877324b66911e0781f3be7cd71bcb23a8523637"
+V03_SHA = "d0955de90721a68ba0e04b8c661fa730cdc7de4dde9d245ba092ca717d68f97d"   # 追補1 で PAIR R を足した
 EXTRA = ["--cache-ram", "0", "--ctx-checkpoints", "0"]
 # main（393a085）で取った値（時刻の欄を除いた指紋）。explain-v10／v11 の動きと、全ての版の鍵が変わらないこと
 GOLDEN = {"r3:explain-v10": "cf5b5ce8e4419909", "pair:explain-v10:out": "42d6662afc0ddeae", "pair:explain-v10:rec": "de2087a6626dd7e2",
@@ -120,13 +121,15 @@ def _pair(kind, need, offer, yes=(), unk=(), r=None, sha=V03_SHA, interest=False
 def test_t665_question_v03_is_v02_plus_two_sections():
     ins = open(os.path.join(ROOT, "docs", "instructions", "95.md"), encoding="utf-8").read()
     block = re.search(r"```\n(=== R ===\n.*?)```", ins, re.S).group(1)
+    ad = open(os.path.join(ROOT, "docs", "instructions", "95_addendum1.md"), encoding="utf-8").read()
+    head = re.search(r"```\n(=== PAIR R ===\n.*?)```", ad, re.S).group(1)
     v2 = open(QS.FILE_V02, encoding="utf-8", newline="").read()
     v3 = open(QS.FILE_V03, encoding="utf-8", newline="").read()
-    assert v3 == v2 + block                                                         # 足すだけ（v0.2 の文は一字も変えない）
+    assert v3 == v2 + head + block                                                  # 足すだけ（v0.2 の文は一字も変えない）
     assert hashlib.sha256(open(QS.FILE_V03, "rb").read()).hexdigest() == QS.SHA256_V03 == V03_SHA
     assert hashlib.sha256(open(QS.FILE_V02, "rb").read()).hexdigest() == QS.SHA256_V02 == V02_SHA
     s2, s3 = QS.sections(V02_SHA), QS.sections(V03_SHA)
-    assert set(s3) - set(s2) == {"R", "EX R"} and all(s3[k] == s2[k] for k in s2)
+    assert set(s3) - set(s2) == {"PAIR R", "R", "EX R"} and all(s3[k] == s2[k] for k in s2)
     assert "求めの文からそのまま写してください" in s3["R"] and s3["EX R"].count("→ R") == 3
     assert QS.rules_of(QS.SHA256) == QS.rules_of(V02_SHA) == "q91-v2" and QS.rules_of(V03_SHA) == "q95-v1"
     with pytest.raises(ValueError):
@@ -209,6 +212,11 @@ def test_t667_question_r_only_for_same_kind():
     s3 = QS.sections(V03_SHA)
     assert sent[1][2] == QS.r_prompt(need, need, offer, offer) and s3["R"] in sent[1][2] and s3["EX R"] in sent[1][2]
     assert QS.fmt(QS.R_FIELDS) in sent[1][2] and s3["B1"] not in sent[1][2]
+    # 追補1：R 専用の頭の節 PAIR R を使う（PAIR の頭の need_quote・相手の文から写す指示は入らない）
+    assert sent[1][2].startswith("二人の文を読み比べて、1 つの質問に答えてください。") and s3["PAIR"].split("@@")[0] not in sent[1][2]
+    assert "need_quote" not in sent[1][2] and "相手の文の「見る部分」からそのまま写し" not in sent[1][2]
+    assert "足りないものの語句を求めの文の「見る部分」からそのまま写し（R_quote）" in sent[1][2]
+    assert "need_quote" in sent[0][2] and "相手の文の「見る部分」からそのまま写し" in sent[0][2]     # 組の質問は前のまま
     assert (pr["label_model_pre_r"], pr["label_model"], pr["label"]) == ("same_kind", "same_kind", "same_kind")
     assert pr["r"]["answer"] == N and pr["r"]["call"] == "T900.pair.r" and pr["r"]["fail"] is None
     # はい・わからない・形の失敗 → 一部（理由 R）

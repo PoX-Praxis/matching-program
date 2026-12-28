@@ -55,7 +55,8 @@ class FakeLlama(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         prompt = body["messages"][0]["content"]
         s = QS.sections()
-        if not (prompt.startswith(s["NEED"].split("@@")[0]) or prompt.startswith(s["PAIR"].split("@@")[0])):
+        heads = (s["NEED"], s["PAIR"], QS.sections(QS.SHA256_V03)["PAIR R"])      # PAIR R は指示書95 追補1 の聞き直しの質問
+        if not any(prompt.startswith(h.split("@@")[0]) for h in heads):
             return self._send({"choices": [{"message": {"content": '{"items": ["架空"]}'}, "finish_reason": "stop"}],
                                "timings": {"prompt_n": 10, "predicted_n": 5, "prompt_per_second": 900.0, "predicted_per_second": 40.0}})
         i = len(self.server.bodies)

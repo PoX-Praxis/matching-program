@@ -71,3 +71,32 @@ class NemotronQuestionsEndpoint(EP.LocalHttp):
         if not out.get("usage") and tm:
             out["usage"] = {"prompt_tokens": tm.get("prompt_n"), "completion_tokens": tm.get("predicted_n")}
         return out
+
+
+class NemotronExplainEndpoint(NemotronQuestionsEndpoint):
+    """9 回目（指示書98）の推論先：1 つの推論先で、質問の段と選ぶ段の両方を送る。
+    - 質問の段（schema を渡す）：NemotronQuestionsEndpoint と同じ中身（8 回目と同じ送り方。答えの形は質問ごとの JSON スキーマ）
+    - 選ぶ段（schema を渡さない）：NemotronEndpoint の選ぶ段と同じ中身（1〜3 回目と同じ送り方。答えの形は schemas/select_v0.3.schema.json）。
+      選ぶ段のプロンプトか（版の選ぶ段の決まった頭の文で始まるか）を確かめ、ほかの段のプロンプトは送らない
+    生成の設定・考える機能を切る・cache_prompt は、どちらの段も同じ。1 回の上限は、呼ぶ側（runner）が段ごとに渡す。"""
+
+    def __init__(self, base_url, cfg, select, timeout=1800):
+        super().__init__(base_url, cfg, timeout)
+        self.select = select                                        # {"schema", "sha256", "file", ...}
+        sel = cfg["prompts"]["select_sha256"]
+        self.select_head = PR.template(PR.select_file(sel), sel).split("@@")[0]
+
+    def body(self, prompt, max_tokens, schema=None, effort=None):
+        if schema is not None:
+            return super().body(prompt, max_tokens, schema, effort)
+        if effort is not None:
+            raise ValueError("考える深さは送らない（考える機能を切っている）")
+        if not prompt.startswith(self.select_head):
+            raise ValueError("知らない段のプロンプト（質問の段でも選ぶ段でもない）")
+        g = self.cfg["generation"]
+        self.calls.append({"schema": "select", "schema_sha256": self.select["sha256"]})
+        return {"model": self.model, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens,
+                "temperature": g["temperature"], "top_k": g["top_k"], "top_p": g["top_p"], "min_p": g["min_p"], "seed": g["seed"],
+                "repeat_penalty": g["repeat_penalty"], "cache_prompt": False,
+                "chat_template_kwargs": {"enable_thinking": bool(g["enable_thinking"])},
+                "response_format": {"type": "json_schema", "json_schema": {"name": "select", "schema": self.select["schema"]}}}

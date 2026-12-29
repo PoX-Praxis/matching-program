@@ -146,6 +146,10 @@ def test_t597_drain_route_enqueue_allowlist_only(monkeypatch):
     Q.enqueue("x1", "x9", db_path=appmod.DB)
     c = appmod.app.test_client()
     r = c.post("/ops/explanations/drain", headers={XSV.DRAIN_HEADER: DRAIN}, json={"enqueue": True})
+    assert r.status_code == 200 and r.get_json() == {"started": False, "policy": "version"}   # hf_jobs・explain-v07 は積まない
+    # 説明の版の門（指示書103 追補1 §2：本番で作るのは PC の explain-v18 だけ）は test_t103 で確かめる。ここは積む・作る仕組みだけを見る
+    monkeypatch.setattr(XSV, "policy_problem", lambda: None)
+    r = c.post("/ops/explanations/drain", headers={XSV.DRAIN_HEADER: DRAIN}, json={"enqueue": True})
     assert r.status_code == 202 and r.get_json()["queued"] == 1
     assert Q.row("x1|x9", appmod.DB)["status"] == "skipped" and Q.launches("hf_jobs", db_path=appmod.DB)["today"] == 0
     st = c.get("/ops/explanations/status", headers={XSV.DRAIN_HEADER: DRAIN}).get_json()
@@ -256,6 +260,8 @@ def app_env(monkeypatch, people):
     cur = {k: json.loads(json.dumps(v)) for k, v in people.items()}
     monkeypatch.setattr(appmod, "_explain_input", lambda s: cur.get(s))
     monkeypatch.setattr(appmod, "_plain_name", {"x1": "架空P1", "x2": "架空P2"}.get)
+    # 説明の版の門（指示書103 追補1 §2：本番で作るのは PC の explain-v18 だけ）は test_t103 で確かめる。ここは積む・作る仕組みだけを見る
+    monkeypatch.setattr(XSV, "policy_problem", lambda: None)
     return appmod, cur
 
 
@@ -300,6 +306,9 @@ def test_t600_v4_and_v5_paths_trigger(monkeypatch, app_env):
     def boom(*a, **k):
         raise RuntimeError("埋め込みに届かない")
     monkeypatch.setattr(appmod, "_run_with_retry", boom)
+    appmod._v4_async_job("x1", {}, {"necessity_text": "架空"}, is_fallback=False, publish_ledger=False)
+    assert calls == []                                                    # いまの版のポリシーに同意していない人は、送らず・積まない（指示書103 §2-3）
+    monkeypatch.setattr(appmod, "_pc_send_allowed", lambda sid: True)     # 同意した人として（門は test_t103 で確かめる）
     appmod._v4_async_job("x1", {}, {"necessity_text": "架空"}, is_fallback=False, publish_ledger=False)
     assert calls == ["x1"]                                                # v4 の登録・編集でも積む（ベクトルに失敗しても）
     monkeypatch.setattr(appmod, "_is_v5_subject", lambda sid: True)

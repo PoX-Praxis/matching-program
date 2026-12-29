@@ -3,7 +3,7 @@
 - canon: 正準化の決定性
 - ledger_events: append_event の seq/prev_hash 連結・event_hash 再計算・verify_chain
 - auth: email ハッシュ/可逆暗号・単回トークン・期限切れ・同一性の冪等
-- app: 初回ログインで subject.created / terms.accepted が台帳に載る。再ログインで重複しない
+- app: 初回ログインで subject.created が台帳に載る（terms.accepted は「同意する」を押したときだけ。指示書103 §2-2）。再ログインで重複しない
 """
 import os, sys, tempfile
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -96,6 +96,12 @@ def test_identity_idempotent():
 
 
 # ── app: 初回ログインで台帳に載る ──────────────────────────────────────────────
+def _sid_of(r):
+    """ログインの転送先から subject_id を取る（同意の画面を挟むときは next の中にある。指示書103 §2-2）。"""
+    from urllib.parse import unquote
+    return unquote(r.headers["Location"]).split("id=")[-1]
+
+
 def test_first_login_writes_subject_and_terms_once():
     db = _db()
     appmod.DB = db
@@ -103,17 +109,23 @@ def test_first_login_writes_subject_and_terms_once():
 
     tok = auth.issue_token("kaoru@example.com", db_path=db)
     r = c.get(f"/auth/verify?token={tok}", follow_redirects=False)
-    assert r.status_code == 302 and "/mypage" in r.headers["Location"]
+    # 初めての人は、同意の画面へ（リンクを開いただけでは同意を記録しない。指示書103 §2-2）
+    assert r.status_code == 302 and r.headers["Location"].startswith("/policy-update?next=")
+    assert "/mypage" in _sid_of(r) or "mypage" in r.headers["Location"]
 
     types = [e["type"] for e in le.get_events(db_path=db)]
-    assert types == ["subject.created", "terms.accepted"]
+    assert types == ["subject.created"]
+
+    # 「同意する」を押したときだけ terms.accepted（版と本文のハッシュ）
+    assert c.post("/api/my/policy_consent", json={"agree": True}).status_code == 200
     terms = le.get_events(type_="terms.accepted", db_path=db)[0]
     assert terms["payload"]["terms_version"] == appmod.TERMS_VERSION
     assert len(terms["payload"]["terms_hash"]) == 64        # SHA-256 hex
 
     # 2回目のログイン（同じメール）は identity 既存 → 台帳に重複を作らない
     tok2 = auth.issue_token("kaoru@example.com", db_path=db)
-    c.get(f"/auth/verify?token={tok2}", follow_redirects=False)
+    r2 = c.get(f"/auth/verify?token={tok2}", follow_redirects=False)
+    assert r2.headers["Location"].startswith("/mypage")      # 同意済み → 同意の画面を挟まない
     assert [e["type"] for e in le.get_events(db_path=db)] == ["subject.created", "terms.accepted"]
     assert le.verify_chain(db_path=db)["ok"] is True
 
@@ -129,7 +141,7 @@ def test_relogin_same_address_returns_same_subject_and_profile():
     tok1 = auth.issue_token("kaoru@example.com", db_path=db)
     r1 = c.get(f"/auth/verify?token={tok1}", follow_redirects=False)
     assert r1.status_code == 302
-    sid1 = r1.headers["Location"].split("id=")[-1]
+    sid1 = _sid_of(r1)
     assert sid1.startswith("u_")
 
     # 2) その subject_id で本人のプロフィールを登録
@@ -142,7 +154,7 @@ def test_relogin_same_address_returns_same_subject_and_profile():
     tok2 = auth.issue_token("kaoru@example.com", db_path=db)
     r2 = c.get(f"/auth/verify?token={tok2}", follow_redirects=False)
     assert r2.status_code == 302
-    sid2 = r2.headers["Location"].split("id=")[-1]
+    sid2 = _sid_of(r2)
     assert sid2 == sid1
 
     # 5) プロフィールが引き継がれている
@@ -161,7 +173,7 @@ def test_relogin_without_registration_returns_same_subject():
     # 1) 初回ログイン。構造化登録はしない。
     tok1 = auth.issue_token(EMAIL, db_path=db)
     r1 = c.get(f"/auth/verify?token={tok1}", follow_redirects=False)
-    sid1 = r1.headers["Location"].split("id=")[-1]
+    sid1 = _sid_of(r1)
     assert sid1.startswith("u_")
     assert dbmod.get_profile_view(sid1, db_path=db) is None   # 未登録＝プロフィール無し
 
@@ -171,11 +183,11 @@ def test_relogin_without_registration_returns_same_subject():
     # 3) 同じアドレスで再ログイン → 同じ subject_id
     tok2 = auth.issue_token(EMAIL, db_path=db)
     r2 = c.get(f"/auth/verify?token={tok2}", follow_redirects=False)
-    sid2 = r2.headers["Location"].split("id=")[-1]
+    sid2 = _sid_of(r2)
     assert sid2 == sid1
 
-    # 4) subject.created は初回のみ（再ログインで重複しない）
-    assert [e["type"] for e in le.get_events(db_path=db)] == ["subject.created", "terms.accepted"]
+    # 4) subject.created は初回のみ（再ログインで重複しない）。同意を押していないので terms.accepted は無い
+    assert [e["type"] for e in le.get_events(db_path=db)] == ["subject.created"]
 
 
 def test_auth_request_rejects_bad_email():

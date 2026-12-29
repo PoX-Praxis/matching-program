@@ -340,6 +340,12 @@ _SQLITE_DDL = [
         made        INTEGER NOT NULL DEFAULT 0,
         record_json TEXT
     )""",
+    # PC に文を送るのを待っている人の印（指示書103 §2-3。src/pc_wait.py と同じ定義。主体の id・計算の種類・時刻だけ。文は持たない）
+    """CREATE TABLE IF NOT EXISTS pc_send_waiting (
+        subject_id TEXT PRIMARY KEY,
+        since      TEXT NOT NULL,
+        jobs       TEXT NOT NULL
+    )""",
     # 費用のかかるジョブを起動した記録（指示書84 §1-3。src/explain_queue.py と同じ定義。1 日・1 か月の上限を数える。文は持たない）
     """CREATE TABLE IF NOT EXISTS explanation_job_launches (
         id          TEXT PRIMARY KEY,
@@ -756,6 +762,12 @@ _PG_DDL = [
         pairs       INTEGER NOT NULL DEFAULT 0,
         made        INTEGER NOT NULL DEFAULT 0,
         record_json TEXT
+    )""",
+    # PC に文を送るのを待っている人の印（指示書103 §2-3。src/pc_wait.py と同じ定義。主体の id・計算の種類・時刻だけ。文は持たない）
+    """CREATE TABLE IF NOT EXISTS pc_send_waiting (
+        subject_id TEXT PRIMARY KEY,
+        since      TEXT NOT NULL,
+        jobs       TEXT NOT NULL
     )""",
     # 費用のかかるジョブを起動した記録（指示書84 §1-3。src/explain_queue.py と同じ定義。1 日・1 か月の上限を数える。文は持たない）
     """CREATE TABLE IF NOT EXISTS explanation_job_launches (

@@ -80,4 +80,3 @@ cloudflared tunnel --url http://localhost:5000
 | `POX_PORT` | `5000` | ポート変更 |
 | `POX_DEBUG` | `0` | `1` で開発用デバッガ（**公開時は使わない**） |
 | `POX_DB` | `pox.db` | DBファイルのパス |
-| `ANTHROPIC_API_KEY` | （未設定） | 設定すると実LLM判定。未設定はデモ判定 |

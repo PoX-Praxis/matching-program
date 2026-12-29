@@ -173,6 +173,7 @@ def test_t340_upper_operating_point_is_a_setting(monkeypatch):
 # ── 341 関心のベクトルを登録時に保存する（照合にも表示にも使わない）─────────────────────────────
 def test_t341_interest_vectors_saved_at_registration(db):
     _confirm("u1", _doc())
+    appmod._record_policy_consent("u1", catch_up=False)        # いまの版のポリシーに同意した人だけ、文を PC に送る（指示書103 §2-3）
     _REAL_SENTENCE_JOB("u1", v5.latest_offer("u1", db_path=appmod.DB))
     want = ["生まれた環境の構造が自由なつながりを阻むことに関心がある。"]
     for kind in ("interest", "interest_doc"):

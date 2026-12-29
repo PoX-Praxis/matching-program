@@ -139,8 +139,10 @@ def test_supplied_empty_necessity_rejected():
 
 
 # ── (iii) フォールバック経路 ──────────────────────────────────────────────────
-def test_fallback_generates_and_vectorizes():
-    """必要像なし → 受付は profile のみ → 非同期でサーバー生成（demo）→ ベクトル化 ready。"""
+def test_fallback_generates_and_vectorizes(monkeypatch):
+    """必要像なし → 受付は profile のみ。サーバーでは必要像を作らない（指示書103 追補1 §1。鍵があっても・デモも無い）。"""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-not-a-key")
+    from necessity_gen import ServerGenerationDisabled
     store = MemoryStore()
     p = _profile_input(want="必要な実証パートナー")
 
@@ -149,16 +151,13 @@ def test_fallback_generates_and_vectorizes():
     assert store.get_profile_status("u1")["generation_status"] == GEN_PREPARING
     assert store.get_necessity("u1", MODEL_TAG) is None
 
-    # 非同期ジョブ相当: サーバー生成（ANTHROPIC_API_KEY 無 → demo-fallback）
-    nec = generate_necessity_v4(store, "u1", p)
-    assert nec["is_generated"] is True
-    assert nec["generator_model_tag"] == "demo-fallback"
-    saved = store.get_necessity("u1", MODEL_TAG)
-    assert saved["necessity_text"]  # 生成された
-    assert saved["gamma"] == compute_gamma(saved["gate_s"], saved["gate_u"], GAMMA_MAX)
-
-    vectorize_profile_v4(store, "u1", p, nec["necessity_text"])
-    assert store.get_profile_status("u1")["generation_status"] == GEN_READY
+    # 作り手を渡さなければ、作らずに止まる（何も保存しない）
+    try:
+        generate_necessity_v4(store, "u1", p)
+        assert False, "サーバーで必要像を作ってしまった"
+    except ServerGenerationDisabled:
+        pass
+    assert store.get_necessity("u1", MODEL_TAG) is None
 
 
 def test_fallback_uses_injected_generator():

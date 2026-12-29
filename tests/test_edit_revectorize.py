@@ -45,14 +45,15 @@ def _fields(will, jotai):
 
 def _run(store, will, jotai):
     # 指示書18 作業C: 編集は profiles_v4 に直接反映（_edit_core_v4）。get_seeker には依存しない。
-    orig = (appmod.is_postgres, appmod._v4_store, appmod._spawn_v4_job)
+    orig = (appmod.is_postgres, appmod._v4_store, appmod._spawn_v4_job, appmod._pc_send_allowed)
     appmod.is_postgres = lambda: True
     appmod._v4_store = lambda: store
     appmod._spawn_v4_job = lambda *a, **k: appmod._v4_async_job(*a, **k)  # 同期実行
+    appmod._pc_send_allowed = lambda sid: True    # いまの版のポリシーに同意した人（同意の門は test_t103 で確かめる）
     try:
         return appmod._edit_core_v4("u1", _fields(will, jotai))
     finally:
-        appmod.is_postgres, appmod._v4_store, appmod._spawn_v4_job = orig
+        appmod.is_postgres, appmod._v4_store, appmod._spawn_v4_job, appmod._pc_send_allowed = orig
 
 
 def test_revectorize_updates_vectors_and_sets_ready():

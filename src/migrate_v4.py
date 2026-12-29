@@ -91,7 +91,8 @@ def migrate_seeker(store, user_id, seeker_v31, *, generator_fn=None,
 def ensure_migrated(store, user_id, seeker_loader, *, generator_fn=None,
                     model_tag=MODEL_TAG):
     """
-    遅延移行のエントリポイント（F-5）。
+    遅延移行のエントリポイント（F-5）。**本番のアプリからは呼ばない**（指示書103 追補1 §1。照合の中で移行しない。
+    移行には必要像が要り、サーバーでは必要像を作らないため。generator_fn が無ければ ServerGenerationDisabled）。
 
     移行済みか＝ **profiles_v4 に行があるか** で判定する（指示書34 §2-1）。行があれば
     移行は済んでおり、何もしない（冪等）。無ければ seeker_loader(user_id) で v3.1 seeker を

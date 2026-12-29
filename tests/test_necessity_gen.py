@@ -9,8 +9,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from necessity_gen import (
     compute_gamma, compute_src_hash, needs_regeneration, gather_inputs,
-    generate_necessity, _validate, _demo_generate, PROMPT_VERSION,
+    generate_necessity, _validate, PROMPT_VERSION, ServerGenerationDisabled,
 )
+from necessity_fake import demo_generate as _demo_generate
 from match_config import GAMMA_MAX
 
 
@@ -135,11 +136,25 @@ def test_generate_with_injected_fn():
 
 
 def test_demo_generate_valid():
-    """API キー無しの demo 生成が検証を通る構造を返す。"""
-    out = generate_necessity(PROFILE)   # generator_fn 無し・キー無し→demo
+    """テスト用の作り手（tests/necessity_fake.py）を渡すと、検証を通る構造を返す。"""
+    out = generate_necessity(PROFILE, generator_fn=_demo_generate)
     assert out["necessity_text"].strip()
     assert 0.0 <= out["gate_s"] <= 1.0
     assert 0.0 <= out["gate_u"] <= 1.0
+    assert out["generator_model_tag"] == "injected"
+
+
+def test_t103_server_does_not_generate(monkeypatch):
+    """指示書103 追補1 §1: 作り手を渡さなければ、鍵があってもサーバーでは必要像を作らない（外の AI もデモも呼ばない）。"""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-not-a-key")
+    try:
+        generate_necessity(PROFILE)
+        assert False, "サーバーで必要像を作ってしまった"
+    except ServerGenerationDisabled:
+        pass
+    import necessity_gen
+    for name in ("_call_claude", "_demo_generate", "API_URL", "MODEL"):
+        assert not hasattr(necessity_gen, name), name
 
 
 def test_demo_uses_declared_want():

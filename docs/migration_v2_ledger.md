@@ -44,7 +44,7 @@
 | `POX_SMTP_PORT` / `POX_SMTP_FROM` | 任意（既定 587 / USER） | `POX_SMTP_FROM` は独自ドメイン（SPF/DKIM/DMARC 設定済み）推奨 |
 
 > 注: 旧 `email_enc`（アドレスの可逆暗号）は削除済み（指示書26 §3）。`POX_EMAIL_KEY` は不要。
-| 既存: `DATABASE_URL` / `ANTHROPIC_API_KEY` / `POX_EMBED_BACKEND=nomic` / `POX_NOMIC_ENDPOINT` / `POX_NOMIC_API_KEY` / `POX_EMBED_MODEL_TAG=nomic-emb-v2` | 現行のまま | Nomic は自宅PC＋Cloudflare Tunnel |
+| 既存: `DATABASE_URL` / `POX_EMBED_BACKEND=nomic` / `POX_NOMIC_ENDPOINT` / `POX_NOMIC_API_KEY` / `POX_EMBED_MODEL_TAG=nomic-emb-v2` | 現行のまま | Nomic は自宅PC＋Cloudflare Tunnel |
 
 ### 2-2. スキーマ
 

@@ -60,7 +60,6 @@
 | `POX_NOMIC_API_KEY` | (秘密・自宅と同値) | `X-API-Key` で送る。**自宅の NOMIC_SERVER_API_KEY と一致必須** |
 | `POX_EMBED_MODEL_TAG` | `nomic-emb-v2` | プールの model_tag |
 | `POX_EMBED_FULL_DIM` | `768` | 次元 |
-| `ANTHROPIC_API_KEY` | **不要**（未設定でよい） | v4.2登録なら②生成にClaude不要。§8参照 |
 | ~~`POX_ALLOW_VECTOR_TABLE_REBUILD`~~ | **削除済** | 768再作成は完了。残すと危険 |
 
 ### 自宅PC（NSSMサービス `PoXNomic` の環境変数）
@@ -135,6 +134,9 @@
 ---
 
 ## 8. ②生成に Claude は不要（設計上の重要点）
+
+> 2026-12 追記（指示書103 追補1 §1）：下の 3 つの経路は、コードごと閉じた。サーバーは外の AI を 1 回も呼ばず、
+> 必要像も作らない。外の AI の鍵は Render に入れない。以下は当時の記録。
 
 サーバーが Claude(`ANTHROPIC_API_KEY`)を呼ぶのは **necessity が同梱されない時だけ**:
 - `/v4/seekers` フォールバック（必要像なし登録）

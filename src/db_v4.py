@@ -85,9 +85,9 @@ def receive_profile_v4(store, profile_id, profile_input, necessity=None, *,
 def generate_necessity_v4(store, profile_id, profile_input, *,
                           generator_fn=None, model_tag=MODEL_TAG):
     """
-    フォールバック（判断B）: サーバー側 ② でnecessityを生成し derived_necessity に保存する。
-    ANTHROPIC_API_KEY の有無判定は呼び出し側（非同期ジョブ）が行う。
-    ② には redacted のみ渡す（I章）。生成物 dict を返す。
+    テスト・差し替え用（generator_fn が要る）: ② の出力を derived_necessity に保存する。
+    サーバーで必要像は作らない（指示書103 追補1 §1。generator_fn が無ければ ServerGenerationDisabled）。
+    本番のアプリからは呼ばない。② には redacted のみ渡す（I章）。生成物 dict を返す。
     """
     flat = {k: profile_input.get(k, "") for k in _PROFILE_FIELDS}
     flat_redacted = redact_profile_fields(flat)
@@ -124,9 +124,9 @@ def vectorize_profile_v4(store, profile_id, profile_input, necessity_text, *,
 def ingest_profile_v4(store, profile_id, profile_input, *,
                       generator_fn=None, model_tag=MODEL_TAG, migrated_from=None):
     """
-    同期一括取り込み（移行・フォールバックの convenience）。
-    必要像はサーバー生成（generate_necessity）。受付→ベクトル化を同期で通す。
-    戻り値: {"profile_id", "necessity"}。
+    同期一括取り込み（テスト・差し替え用の convenience。generator_fn が要る）。
+    サーバーで必要像は作らない（指示書103 追補1 §1。generator_fn が無ければ ServerGenerationDisabled）。
+    本番のアプリからは呼ばない。受付→ベクトル化を同期で通す。戻り値: {"profile_id", "necessity"}。
     """
     supporting_raw = profile_input.get("supporting_raw") or {}
     _, _ = redact_for_storage(supporting_raw)  # redact 副作用の一貫性（保存は receive で行う）

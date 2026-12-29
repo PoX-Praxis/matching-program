@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from migrate_v4 import map_v31_to_v4, migrate_seeker, ensure_migrated, MIGRATED_FROM
 from db_v4 import MemoryStore, match_v4, receive_profile_v4, GEN_ERROR
 from embedding_config import MODEL_TAG, FULL_DIM
+from necessity_fake import demo_generate   # サーバーは必要像を作らない（指示書103 追補1 §1）。テストは作り手を渡す
 
 
 SEEKER_V31 = {
@@ -104,13 +105,13 @@ def test_map_rejects_non_dict():
 # ── migrate_seeker ────────────────────────────────────────────────────────────
 def test_migrate_records_migrated_from():
     store = MemoryStore()
-    migrate_seeker(store, "u1", SEEKER_V31)
+    migrate_seeker(store, "u1", SEEKER_V31, generator_fn=demo_generate)
     assert store.profiles["u1"]["migrated_from"] == MIGRATED_FROM == "v3.1"
 
 
 def test_migrate_produces_vectors_and_necessity():
     store = MemoryStore()
-    migrate_seeker(store, "u1", SEEKER_V31)
+    migrate_seeker(store, "u1", SEEKER_V31, generator_fn=demo_generate)
     v = store.vectors[("u1", MODEL_TAG)]
     assert len(v["will_symmetric"]) == FULL_DIM
     nec = store.get_necessity("u1", MODEL_TAG)
@@ -121,8 +122,8 @@ def test_migrate_produces_vectors_and_necessity():
 def test_migrated_seeker_is_matchable():
     """移行済み seeker は v4 照合にそのまま乗る。"""
     store = MemoryStore()
-    migrate_seeker(store, "seeker", SEEKER_V31)
-    migrate_seeker(store, "cand", dict(SEEKER_V31, id="c", 意志="別の意志"))
+    migrate_seeker(store, "seeker", SEEKER_V31, generator_fn=demo_generate)
+    migrate_seeker(store, "cand", dict(SEEKER_V31, id="c", 意志="別の意志"), generator_fn=demo_generate)
     out = match_v4(store, "seeker")
     assert any(r["candidate_id"] == "cand" for r in out["results"])
 
@@ -134,7 +135,7 @@ def test_ensure_migrates_when_absent():
     def loader(uid):
         loaded["called"] = uid
         return SEEKER_V31
-    res = ensure_migrated(store, "u1", loader)
+    res = ensure_migrated(store, "u1", loader, generator_fn=demo_generate)
     assert res is not None
     assert loaded["called"] == "u1"
     assert store.has_bundle("u1", MODEL_TAG)
@@ -143,12 +144,12 @@ def test_ensure_migrates_when_absent():
 def test_ensure_idempotent_when_present():
     """既に v4 にあるなら loader を呼ばず再取り込みしない（冪等・遅延の肝）。"""
     store = MemoryStore()
-    migrate_seeker(store, "u1", SEEKER_V31)
+    migrate_seeker(store, "u1", SEEKER_V31, generator_fn=demo_generate)
     calls = []
     def loader(uid):
         calls.append(uid)
         return SEEKER_V31
-    res = ensure_migrated(store, "u1", loader)
+    res = ensure_migrated(store, "u1", loader, generator_fn=demo_generate)
     assert res is None
     assert calls == [], "既存ならローダーを呼ばない"
 
@@ -156,7 +157,7 @@ def test_ensure_idempotent_when_present():
 def test_ensure_skips_when_seeker_missing():
     """v3.1 にも居ない user は移行しない（None）。"""
     store = MemoryStore()
-    res = ensure_migrated(store, "ghost", lambda uid: None)
+    res = ensure_migrated(store, "ghost", lambda uid: None, generator_fn=demo_generate)
     assert res is None
     assert not store.has_bundle("ghost", MODEL_TAG)
 
@@ -165,7 +166,7 @@ def test_ensure_lazy_not_eager():
     """ensure は対象 1 件だけ移行し、他の v3.1 ユーザーには触れない（遅延）。"""
     store = MemoryStore()
     pool = {"a": dict(SEEKER_V31, 意志="A"), "b": dict(SEEKER_V31, 意志="B")}
-    ensure_migrated(store, "a", lambda uid: pool.get(uid))
+    ensure_migrated(store, "a", lambda uid: pool.get(uid), generator_fn=demo_generate)
     assert store.has_bundle("a", MODEL_TAG)
     assert not store.has_bundle("b", MODEL_TAG), "他ユーザーは前もって移行しない"
 
@@ -198,7 +199,7 @@ def test_ensure_does_not_clobber_confirmed_profile_without_vectors():
     before = dict(store.get_profile("u_k"))
 
     calls = []
-    res = ensure_migrated(store, "u_k", lambda uid: (calls.append(uid), _stale_v31())[1])
+    res = ensure_migrated(store, "u_k", lambda uid: (calls.append(uid), _stale_v31())[1], generator_fn=demo_generate)
 
     assert res is None                                  # 再移行しない
     assert calls == []                                  # v3 loader すら呼ばない
@@ -223,7 +224,7 @@ def test_migrate_pool_does_not_break_migrated_users():
     before = dict(store.get_profile("confirmed"))
     pool = {"confirmed": _stale_v31(), "fresh": _stale_v31()}
     for uid in pool:                                     # /dev の migrate_pool ループ相当
-        ensure_migrated(store, uid, lambda u: pool.get(u))
+        ensure_migrated(store, uid, lambda u: pool.get(u), generator_fn=demo_generate)
     assert store.get_profile("confirmed") == before      # 既存は不変
     assert store.get_profile("fresh") is not None        # 新規のみ移行される
 

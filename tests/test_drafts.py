@@ -19,8 +19,9 @@ def _db():
 
 def _login(c, email, db):
     tok = auth.issue_token(email, db_path=db)
-    r = c.get(f"/auth/verify?token={tok}", follow_redirects=False)
-    return r.headers["Location"].split("id=")[-1]
+    c.get(f"/auth/verify?token={tok}", follow_redirects=False)   # 初めての人は同意の画面を挟む（指示書103 §2-2）
+    with c.session_transaction() as s:
+        return s["subject_id"]
 
 
 # ── ストア: attempt_n の数え方（§9-3）─────────────────────────────────────────

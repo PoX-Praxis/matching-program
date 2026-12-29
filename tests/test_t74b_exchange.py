@@ -210,8 +210,11 @@ def test_t478_approved_view_viewer_side_first(xs):
 
 # ── 479 ポリシー 2026-11b・申し出の文・非公開のチェック ─────────────────────────────────────────────
 def test_t479_policy_offer_message_and_private_switch(xs):
-    assert appmod.TERMS_VERSION == "2026-11b"
-    pol = open(os.path.join(ROOT, "templates", "privacy.html"), encoding="utf-8").read()
+    from t103_policy import revert_103
+    assert appmod.TERMS_VERSION == "2026-12"                         # 指示書103 で 2026-12（2026-11b の文は 103 の直しを戻して確かめる）
+    now = open(os.path.join(ROOT, "templates", "privacy.html"), encoding="utf-8").read()
+    pol = revert_103(now)
+    assert "退会・削除を求めた場合" not in now and "30 日以内に、運営者が、説明の本文・申請のときの写し・やり取りを削除します" in now
     for line in ("申請の取り下げ・見送りのときは、表示した説明と、承認までのやり取りを残しません（見送りに添えた補足は、"
                  "申請した人に一度だけ届けた後に消します）。承認された説明と、承認までのやり取りは、接続が続く間、保存します。",
                  "公開の機能ができたときに、接続のページから、どちらか一人でも非公開にできます。",
@@ -220,7 +223,7 @@ def test_t479_policy_offer_message_and_private_switch(xs):
                  "説明の本文とやり取りは削除します。"):
         assert line in pol, line[:20]
     assert "説明の「補足する」から伝えられます" not in pol
-    assert "版 2026-11b" in open(os.path.join(ROOT, "templates", "policy_update.html"), encoding="utf-8").read()
+    assert "版 2026-12" in open(os.path.join(ROOT, "templates", "policy_update.html"), encoding="utf-8").read()
     # 申し出の文（ひとこと）は、やり取りの先頭に出る（保存の場所は変えない）
     d = _card("me", "c_full")
     r = _cli("me").post("/approve", json={"to_id": "c_full", "channel": "profile", "message": "よろしくお願いします",
@@ -272,12 +275,12 @@ def test_t481_check_label_notice_and_dates(xs):
     inbox = open(os.path.join(ROOT, "templates", "inbox.html"), encoding="utf-8").read()
     assert "内容を確認しました（違う点は、やり取りで伝えられます）" in inbox and "違う点があれば補足してください" not in inbox
     pu = open(os.path.join(ROOT, "templates", "policy_update.html"), encoding="utf-8").read()
-    for line in ("プライバシーポリシーの「6-2. 接続の説明（AI による説明）について」を改めました（版 2026-11b）。",
-                 "変わったのは 2 点です。",
-                 "<li>申請から承認までの「やり取り」を保存します。承認されたときは残り、見送り・取り下げのときは消えます。</li>",
-                 "<li>接続の内容を非公開にできる時期を、公開の機能ができたときに、接続のページから、に改めました。</li>"):
-        assert line in pu, line[:20]
-    assert appmod.TERMS_VERSION == "2026-11b"                                                  # 版とポリシーの本文は変えない
+    # 更新のお知らせの文は、指示書103 §1-4 で 2026-12 の文に替えた（2026-11b の 2 点は、もう無い）
+    from t103_policy import SENTENCES, plain
+    for line in SENTENCES["policy_update.html (更新)"]:
+        assert line in plain(pu), line[:20]
+    assert "変わったのは 2 点です。" not in pu and "（版 2026-11b）" not in pu
+    assert appmod.TERMS_VERSION == "2026-12"
     d = _card("me", "c_full")
     assert _cli("me").post("/approve", json={"to_id": "c_full", "channel": "profile", "message": "はじめまして",
                                              "explanation_digest": d["card_digest"]}).status_code == 200

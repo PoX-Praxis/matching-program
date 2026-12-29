@@ -19,6 +19,7 @@ from db_v4 import ingest_profile_v4, match_v4, MemoryStore
 from embedding_config import MODEL_TAG, FULL_DIM
 from necessity_gen import compute_gamma
 from match_config import GAMMA_MAX
+from necessity_fake import demo_generate   # サーバーは必要像を作らない（指示書103 追補1 §1）。テストは作り手を渡す
 
 
 def _profile(will, want=None, extra=None):
@@ -42,7 +43,7 @@ def test_ingest_saves_profile_raw_and_redacted():
     store = MemoryStore()
     p = _profile("農家と店をつなぎたい 連絡 a@b.com",
                  want="アプリを実装できるエンジニア")
-    ingest_profile_v4(store, "u1", p)
+    ingest_profile_v4(store, "u1", p, generator_fn=demo_generate)
     saved = store.profiles["u1"]
     assert saved["will_text"] == "農家と店をつなぎたい 連絡 a@b.com"
     assert saved["pii_redaction_status"] == "structural_done"
@@ -51,7 +52,7 @@ def test_ingest_saves_profile_raw_and_redacted():
 
 def test_ingest_generates_necessity_owned_by_two():
     store = MemoryStore()
-    ingest_profile_v4(store, "u1", _profile("意志", want="必要な相手"))
+    ingest_profile_v4(store, "u1", _profile("意志", want="必要な相手"), generator_fn=demo_generate)
     nec = store.get_necessity("u1", MODEL_TAG)
     for k in ("necessity_text", "gate_s", "gate_u", "gamma", "p_sharpness",
               "alpha", "beta", "src_input_hash", "generator_prompt_version"):
@@ -62,7 +63,7 @@ def test_ingest_generates_necessity_owned_by_two():
 def test_ingest_saves_full_vectors_correct_dims():
     """束2a: 保存は full 4ベクトルのみ（_256 は保存しない）。"""
     store = MemoryStore()
-    ingest_profile_v4(store, "u1", _profile("意志"))
+    ingest_profile_v4(store, "u1", _profile("意志"), generator_fn=demo_generate)
     v = store.vectors[("u1", MODEL_TAG)]
     assert set(v.keys()) == {"will_symmetric", "will_passage", "state_passage", "necessity_query"}
     for k in v:
@@ -73,7 +74,7 @@ def test_ingest_defensive_redaction_into_embedding():
     """I章: raw に PII があっても embedding 入力は redact される。"""
     from embedding_service import embed
     store = MemoryStore()
-    ingest_profile_v4(store, "u1", _profile("連絡は alice@example.com まで"))
+    ingest_profile_v4(store, "u1", _profile("連絡は alice@example.com まで"), generator_fn=demo_generate)
     v = store.vectors[("u1", MODEL_TAG)]
     expected, _ = embed("連絡は [EMAIL] まで", "symmetric")
     assert v["will_symmetric"] == expected
@@ -91,7 +92,7 @@ def test_ingest_uses_injected_generator():
 
 def test_ingest_sets_status_ready():
     store = MemoryStore()
-    ingest_profile_v4(store, "u1", _profile("意志"))
+    ingest_profile_v4(store, "u1", _profile("意志"), generator_fn=demo_generate)
     assert store.get_profile_status("u1")["generation_status"] == "ready"
 
 
@@ -99,12 +100,12 @@ def test_ingest_sets_status_ready():
 def _seed_pool(store, n=3):
     for i in range(n):
         ingest_profile_v4(store, f"c{i}", _profile(f"候補{i}の意志",
-                          want=f"候補{i}が必要とする相手"))
+                          want=f"候補{i}が必要とする相手"), generator_fn=demo_generate)
 
 
 def test_match_returns_ranking():
     store = MemoryStore()
-    ingest_profile_v4(store, "seeker", _profile("つなぎたい", want="実装者"))
+    ingest_profile_v4(store, "seeker", _profile("つなぎたい", want="実装者"), generator_fn=demo_generate)
     _seed_pool(store, 3)
     out = match_v4(store, "seeker")
     assert out["seeker_id"] == "seeker" and out["model_tag"] == MODEL_TAG
@@ -116,7 +117,7 @@ def test_match_returns_ranking():
 
 def test_match_scores_descending():
     store = MemoryStore()
-    ingest_profile_v4(store, "seeker", _profile("つなぎたい", want="実装者"))
+    ingest_profile_v4(store, "seeker", _profile("つなぎたい", want="実装者"), generator_fn=demo_generate)
     _seed_pool(store, 4)
     scores = [r["score"] for r in match_v4(store, "seeker")["results"]]
     assert scores == sorted(scores, reverse=True)
@@ -124,7 +125,7 @@ def test_match_scores_descending():
 
 def test_match_writes_ledger_audit():
     store = MemoryStore()
-    ingest_profile_v4(store, "seeker", _profile("つなぎたい", want="実装者"))
+    ingest_profile_v4(store, "seeker", _profile("つなぎたい", want="実装者"), generator_fn=demo_generate)
     _seed_pool(store, 2)
     match_v4(store, "seeker")
     assert len(store.ledger) >= 1
@@ -137,7 +138,7 @@ def test_match_writes_ledger_audit():
 
 def test_match_no_ledger_when_disabled():
     store = MemoryStore()
-    ingest_profile_v4(store, "seeker", _profile("つなぎたい"))
+    ingest_profile_v4(store, "seeker", _profile("つなぎたい"), generator_fn=demo_generate)
     _seed_pool(store, 2)
     match_v4(store, "seeker", write_ledger=False)
     assert store.ledger == []
@@ -166,7 +167,7 @@ def test_match_unknown_seeker_raises():
 
 def test_match_top_k_limits():
     store = MemoryStore()
-    ingest_profile_v4(store, "seeker", _profile("意志"))
+    ingest_profile_v4(store, "seeker", _profile("意志"), generator_fn=demo_generate)
     _seed_pool(store, 5)
     out = match_v4(store, "seeker", top_k=2)
     assert len(out["results"]) == 2
@@ -174,7 +175,7 @@ def test_match_top_k_limits():
 
 def test_match_pool_size_reported():
     store = MemoryStore()
-    ingest_profile_v4(store, "seeker", _profile("意志"))
+    ingest_profile_v4(store, "seeker", _profile("意志"), generator_fn=demo_generate)
     _seed_pool(store, 3)
     out = match_v4(store, "seeker")
     assert out["pool_size"] == 3
@@ -183,9 +184,9 @@ def test_match_pool_size_reported():
 def test_match_isolates_model_tag():
     """別 model_tag の候補は照合に混ざらない（跨プール禁止 I章）。"""
     store = MemoryStore()
-    ingest_profile_v4(store, "seeker", _profile("意志"), model_tag="model-A")
-    ingest_profile_v4(store, "same", _profile("候補A"), model_tag="model-A")
-    ingest_profile_v4(store, "other", _profile("候補B"), model_tag="model-B")
+    ingest_profile_v4(store, "seeker", _profile("意志"), model_tag="model-A", generator_fn=demo_generate)
+    ingest_profile_v4(store, "same", _profile("候補A"), model_tag="model-A", generator_fn=demo_generate)
+    ingest_profile_v4(store, "other", _profile("候補B"), model_tag="model-B", generator_fn=demo_generate)
     out = match_v4(store, "seeker", model_tag="model-A")
     ids = {r["candidate_id"] for r in out["results"]}
     assert "same" in ids

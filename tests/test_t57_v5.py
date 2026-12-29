@@ -178,6 +178,10 @@ def test_t209_c1_c2_rows_still_recompute():
 # ── 210・219 文単位ベクトルと、型をまたぐ比較 ────────────────────────────────────────
 def test_t210_sentence_vectors_saved(db):
     _confirm("u_a", _doc())
+    _REAL_SENTENCE_JOB("u_a", v5.latest_offer("u_a", db_path=db))           # 同意の前は作らない（文を PC に送らない。指示書103 §2-3）
+    assert [len(v5.get_sentence_vectors("necessity", n["necessity_id"], MODEL_TAG, db_path=db))
+            for n in v5.live_necessities_v5("u_a", db_path=db)] == [0, 0]
+    appmod._record_policy_consent("u_a", catch_up=False)                   # いまの版のポリシーに同意した
     _REAL_SENTENCE_JOB("u_a", v5.latest_offer("u_a", db_path=db))
     nec = v5.live_necessities_v5("u_a", db_path=db)
     assert [len(v5.get_sentence_vectors("necessity", n["necessity_id"], MODEL_TAG, db_path=db)) for n in nec] == [2, 1]

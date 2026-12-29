@@ -169,12 +169,12 @@ def test_t429_explanation_consent(xs):
     ev = [e["payload"] for e in le.get_events(type_="terms.accepted", actor="me", db_path=appmod.DB)]
     assert len(ev) == 2 and ev[0]["document"] == "explanation"                 # 過去の記録として残る
     p = ev[1]
-    assert "document" not in p and p["terms_version"] == appmod.TERMS_VERSION == "2026-11b"   # 報告74 の確認 4
+    assert "document" not in p and p["terms_version"] == appmod.TERMS_VERSION == "2026-12"    # 報告74 の確認 4 → 指示書103 で 2026-12
     priv = open(os.path.join(ROOT, "templates", "privacy.html"), encoding="utf-8").read()
     assert p["terms_hash"] == hashlib.sha256(priv.encode("utf-8")).hexdigest()
     assert appmod._explanation_consented("me") is True and appmod._explanation_consented("c_full") is False
     for t in ("6-2. 接続の説明（AI による説明）について", "第三者への提供には当たりません", "外部の AI のサービスは使いません",
-              "公開の機能は準備中", "モデルとプロンプトの版を記録します", "2026年11月の版のこのポリシーに同意した方に適用されます",
+              "公開の機能は準備中", "モデルとプロンプトの版を記録します", "2026年12月の版のこのポリシーに同意した方に適用されます",
               "構造化のときに、あなたが使ってよいと答えた場合だけ使います"):
         assert t in priv, t
     assert not os.path.exists(os.path.join(ROOT, "templates", "_explanation_consent.html"))

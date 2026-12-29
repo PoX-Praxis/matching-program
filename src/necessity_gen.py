@@ -9,23 +9,23 @@ PoX v4 必要像生成層（②生成LLM / 仕様書 D章 / Step 4）
   - 入力は redacted のみ（防御的に redact）。"未取得" は本文素材にしない（明示はする）。
   - 本人申告（求めている）は検証・補強材料。申告を超える必要も拾う（方針イ）。
 
-実行系統:
-  - generator_fn 注入時（テスト/差し替え）: それを使う。
-  - ANTHROPIC_API_KEY あり: 実 Claude。
-  - どちらも無し: _demo_generate（API キー無しでも動く・非意味的）。
+実行系統（指示書103 追補1 §1）:
+  - サーバーは必要像を作らない。外の AI を呼ぶ関数・鍵で切り替える所・鍵が無いときの仮の必要像は消した。
+  - generate_necessity は generator_fn（テスト・差し替え）を渡したときだけ動く。渡さなければ ServerGenerationDisabled。
+  - 本番の必要像は、本人が選んだ AI が作り、本人が確かめたもの（build_user_necessity）だけ。
 """
-import os, json, hashlib, urllib.request, pathlib
+import json, hashlib, pathlib
 
 from embedding_service import state_concat
 from embedding_config import MODEL_TAG
 from pii_redaction import redact_text, redact_supporting
-from match_config import (
-    GAMMA_MAX, P_SHARPNESS_DEFAULT, ALPHA_DEFAULT, BETA_DEFAULT,
-)
+from match_config import GAMMA_MAX
 
 PROMPT_VERSION = "necessity-v4.1"
-MODEL = "claude-opus-4-8"
-API_URL = "https://api.anthropic.com/v1/messages"
+
+
+class ServerGenerationDisabled(RuntimeError):
+    """サーバーで必要像を作ろうとした（指示書103 追補1 §1。作らない）。"""
 
 # ── 標準プロンプトの外部化（B-2: 二重管理を防ぎ、①作成の素材にする）──────────────
 # spec/necessity_gen_prompt_v1.md の SYSTEM / USER 区画を唯一のソースとして読む。
@@ -114,7 +114,7 @@ def gather_inputs(profile):
     }
 
 
-# ── 実 Claude 呼び出し ────────────────────────────────────────────────────────
+# ── プロンプトの文（外部化・①作成の素材。サーバーからは送らない）─────────────────────
 def _system_prompt():
     """spec/necessity_gen_prompt_v1.md の SYSTEM 区画（外部化・単一ソース）。"""
     return _SYSTEM_PROMPT_TEXT
@@ -126,49 +126,6 @@ def _user_prompt(inputs):
             .replace("{{WILL}}", inputs["will"])
             .replace("{{STATE}}", inputs["state"])
             .replace("{{SUPPORTING}}", json.dumps(inputs["supporting"], ensure_ascii=False)))
-
-
-def _call_claude(inputs):
-    body = {"model": MODEL, "max_tokens": 1024, "system": _system_prompt(),
-            "messages": [{"role": "user", "content": _user_prompt(inputs)}]}
-    req = urllib.request.Request(
-        API_URL, data=json.dumps(body).encode("utf-8"),
-        headers={"content-type": "application/json",
-                 "x-api-key": os.environ.get("ANTHROPIC_API_KEY", ""),
-                 "anthropic-version": "2023-06-01"})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        data = json.loads(r.read())
-    text = "".join(b.get("text", "") for b in data.get("content", [])
-                   if b.get("type") == "text")
-    text = text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-    return json.loads(text)
-
-
-# ── demo 生成（API キー無しでも動く・非意味的）────────────────────────────────
-def _demo_generate(inputs):
-    """
-    LLM 無しのフォールバック。必要像は申告（求めている）優先、無ければ差分テンプレ。
-    数値は素材の有無から素朴に決める（意味判断はしない）。実運用は LLM 必須。
-    """
-    sup = inputs["supporting"]
-    want = sup.get("求めている")
-    if want and want != "未取得":
-        necessity = want
-    else:
-        necessity = f"{inputs['will']} を前に進めるために、いまの制約を補える存在"
-    # 素材が "未取得" 中心なら不確実性を高く（D-3 既定の素朴版）
-    material_keys = ("意志要求の素材", "連言選言の素材", "チャネル重み素材")
-    missing = sum(1 for k in material_keys if sup.get(k, "未取得") == "未取得")
-    u = round(missing / len(material_keys), 3)
-    iyou = sup.get("意志要求の素材", "未取得")
-    s = 0.2 if iyou == "未取得" else 0.5
-    return {
-        "necessity_text": necessity,
-        "gate_s": s, "gate_u": u,
-        "p_sharpness": P_SHARPNESS_DEFAULT,
-        "alpha": ALPHA_DEFAULT, "beta": BETA_DEFAULT,
-        "evidence_span": "" if iyou == "未取得" else iyou,
-    }
 
 
 # ── 出力検証 ──────────────────────────────────────────────────────────────────
@@ -199,18 +156,16 @@ def generate_necessity(profile, *, generator_fn=None, gamma_max=GAMMA_MAX,
     必要像と連続パラメータを生成し、derived_necessity 行に対応する dict を返す（D章）。
 
     profile        : profiles_v4 フラット dict（will_text / state_* / supporting_redacted）。
-    generator_fn   : テスト/差し替え用。inputs(dict) -> ② 出力 raw(dict)。
+    generator_fn   : テスト/差し替え用。inputs(dict) -> ② 出力 raw(dict)。**必須**（渡さなければ
+                     ServerGenerationDisabled。サーバーで必要像を作らない。指示書103 追補1 §1）。
     戻り値         : necessity_text / gate_s,u / gamma / p_sharpness / alpha / beta /
                      evidence_span / src_input_hash / generator_prompt_version /
                      generator_model_tag / is_generated / model_tag。
     """
+    if generator_fn is None:
+        raise ServerGenerationDisabled("サーバーでは必要像を作りません（本人が選んだ AI が作り、本人が確かめたものだけを受け付けます）")
     inputs = gather_inputs(profile)
-    if generator_fn is not None:
-        raw = generator_fn(inputs); gen_tag = "injected"
-    elif os.environ.get("ANTHROPIC_API_KEY"):
-        raw = _call_claude(inputs); gen_tag = MODEL          # 例: claude-opus-4-8
-    else:
-        raw = _demo_generate(inputs); gen_tag = "demo-fallback"
+    raw = generator_fn(inputs); gen_tag = "injected"
 
     parsed = _validate(raw)
     gamma = compute_gamma(parsed["gate_s"], parsed["gate_u"], gamma_max)

@@ -193,11 +193,9 @@ SELECT indexname FROM pg_indexes WHERE tablename='derived_necessity' AND indexna
 
 **「Save Changes」** → 再デプロイ。これで登録・照合が**実際の Nomic ベクトル**を使い始めます。
 
-### C-7. ANTHROPIC_API_KEY の有無を確認（必要像フォールバック用）
-`pox-web` → Environment に **`ANTHROPIC_API_KEY`** があるか確認:
-- **ある** → 必要像フィールドを同梱しない登録でも、サーバー側で必要像を自動生成できる。
-- **ない** → 必要像フィールドを**同梱した登録（各自AI生成ルート）**のみ動作。同梱なしの登録は
-  ステータスが `error`（キー未設定の案内）になる。フォールバックも使うなら、ここでキーを追加。
+### C-7. 外の AI の鍵は入れない（指示書103 追補1 §1）
+サーバーは必要像を作らず、外の AI も呼ばない。必要像フィールドを**同梱した登録（各自AI生成ルート）**だけが動く。
+同梱なしの登録は受け付けない（登録のやり直しの案内）。`pox-web` の Environment に外の AI の鍵は入れない。
 
 ---
 
@@ -252,7 +250,7 @@ curl を使わない場合は、`pox-web` の Logs に埋め込み呼び出し�
 | status が `error`、`POX_NOMIC_ENDPOINT 未設定` 等 | エンドポイント未設定/誤り | C-6 の `POX_NOMIC_ENDPOINT` を再確認（末尾 `/embed`、URL は pox-nomic の実アドレス） |
 | 照合や登録が異常に遅い／繋がらない | **region 不一致** | `pox-nomic` が **Oregon** か確認。違えば作り直し（region は後から変更不可） |
 | Logs に `次元 … が FULL_DIM=768 と不一致` | 次元設定ズレ | pox-web の `POX_EMBED_FULL_DIM=768`、pox-nomic の `NOMIC_DIM=768` を確認 |
-| status が `error`、必要像キー未設定案内 | フォールバックに `ANTHROPIC_API_KEY` 無し | C-7 でキーを追加するか、必要像を同梱して登録する |
+| status が `error`、必要像の案内 | 必要像を同梱していない登録 | 必要像を同梱して登録し直す（サーバーでは作らない。C-7） |
 | Logs に `v4 は Postgres … が必要` (503) | DB 接続が Postgres でない | `pox-web` に `DATABASE_URL`（pox-db 接続）がある通常構成なら発生しない。Environment を確認 |
 
 ---

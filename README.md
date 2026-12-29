@@ -44,9 +44,7 @@ pip install jsonschema
 # ②のデモ（API無し: judge_fn でLLM代行を模擬。順位が出る）
 python examples/run_demo.py
 
-# 本番でLLMに自動採点させる場合（少人数ならこれで足りる＝仕様5.5節）
-export ANTHROPIC_API_KEY=...      # 秘密情報。コミットしないこと
-# run_matching(..., judge_fn=None) で実Claude呼び出しになる
+# 外の AI は呼ばない（指示書103 追補1 §1）。run_matching は judge_fn を渡したときだけ動く
 
 # 接続成否ログの検証＋変換
 python src/validate_and_convert.py examples/ledger_samples.json

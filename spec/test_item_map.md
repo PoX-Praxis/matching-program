@@ -232,8 +232,8 @@
 
 | 項目 | テスト |
 |---|---|
-| 161 | `match_auth::test_t161_v4_match_self_only`, `match_auth::test_t161_legacy_match_self_only`, `match_auth::test_t161_necessity_id_of_others_is_forbidden` |
-| 162 | `match_auth::test_t162_no_numbers_in_response`, `match_auth::test_t162_legacy_match_returns_ids_only` |
+| 161 | `match_auth::test_t161_v4_match_self_only`, `match_auth::test_t161_legacy_match_self_only`, `match_auth::test_t161_necessity_id_of_others_is_forbidden`（指示書103 追補1 §1: 旧 POST /match を閉じた。legacy は 404/405 と url_map に無いことを確かめる） |
+| 162 | `match_auth::test_t162_no_numbers_in_response`, `match_auth::test_t162_legacy_match_returns_ids_only`（指示書103 追補1 §1: 旧 POST /match を閉じた。legacy は鍵を置いても 404/405） |
 | 163・164 | `connect_page::test_connect_has_no_sort_or_score`, `match_auth::test_t165_ui_no_longer_uses_limiting_axis_or_score` |
 | 165 | `match_auth::test_t165_effective_axis_is_strongest_not_limiting` |
 | 166 | `t55b_connect::test_t166_direction_b_is_computed`, `t55b_connect::test_t166_necessity_path_passes_owner_state` |
@@ -692,7 +692,7 @@
 | 416 | `test_t416_candidates_do_not_use_upper`（§7-7: 上層の関数を呼ぶと失敗する状態でも候補を出せる・候補の線（C2+b-1・δ −0.020）と judgment_version の記録） |
 | 417 | `test_t417_bound_only_with_permission`（§7-8: 「縛られているもの」は許可が無ければ使わない・O の側では使わない・許可を外すと鍵が変わり作り直す） |
 | 418 | `test_t418_r4_only_complement_vs_resonance`（§7-9: 補完の目的で R4 だけなら出さない・共鳴なら出す・目的の種類の仮の規則（§4-4 の案）） |
-| 419 | `test_t419_no_generation_without_consent`（§7-10: 新しい同意をしていない人の説明は作らない。説明の同意だけの版 2026-11-expl-v1）（指示書70 §4-3 で、版はポリシーの 2026-11 に一本化） |
+| 419 | `test_t419_no_generation_without_consent`（§7-10: 新しい同意をしていない人の説明は作らない。説明の同意だけの版 2026-11-expl-v1）（指示書70 §4-3 で、版はポリシーの 2026-11 に一本化。指示書103 で 2026-12） |
 | 420 | `test_t420_backend_off_imports_only`（§7-11: off（既定）では取り込み分だけ・知らない値は off・本番で fixed・local は起動しない・server は段階3 まで使えない） |
 | 421 | `test_t421_no_external_api_calls`（§7-12: 説明の部品と計測のスクリプトに、外部の API を呼ぶコードが無い） |
 | 422 | `test_t422_measure_runs_end_to_end`（§5: 計測の仕組みが fixed で最後まで通る・決定性・段2 に原文が漏れない・文を書かない） |
@@ -707,7 +707,7 @@
 | 426 | `test_t426_anchor_includes_agreed`（§4-2 (7): 日次のアンカーの root に、合意のイベントも含まれる） |
 | 427 | `test_t427_bound_permission`（§4-3: 「縛られているもの」の許可は既定で使わない・切り替えるたびに版を上げる・変えたら作り直しのきっかけ・マイページの文言）（指示書70 §4-2 でマイページの切り替えと設定の道を外した: 既定で使わない・道は 404） |
 | 428 | `test_t428_purpose_kinds`（§4-4: 仮の規則・本人が選び直すと「仮」が外れる・形の違う値と他人の目的は 400・生成の入力に使う・「仮」はマイページだけ）（指示書70 §4-2 で選ぶ道と表示を外した: 仮の規則で生成の入力に使う・どの画面にも出さない） |
-| 429 | `test_t429_explanation_consent`（§4-5: 説明の同意だけ別の版・terms.accepted に文書の種類と版と文のハッシュ・一度だけ・取り込み分は同意の前でも出る・同意の文言・ポリシーの節・登録とマイページ）（指示書70 §4-3 でポリシーの版に一本化: 説明だけの同意は数えず記録は残す・POST /api/my/policy_consent・本文のハッシュ） |
+| 429 | `test_t429_explanation_consent`（§4-5: 説明の同意だけ別の版・terms.accepted に文書の種類と版と文のハッシュ・一度だけ・取り込み分は同意の前でも出る・同意の文言・ポリシーの節・登録とマイページ）（指示書70 §4-3 でポリシーの版に一本化: 説明だけの同意は数えず記録は残す・POST /api/my/policy_consent・本文のハッシュ。指示書103 で版 2026-12・6-2 の適用の文は 2026年12月の版） |
 | 430 | `test_t430_private_switch_recorded`（§4-6: 「非公開にする」の値を申請者・承認者ごとに記録する・台帳には入れない・画面2・3 の切り替え） |
 
 
@@ -725,7 +725,7 @@
 | 項目 | テスト（指示書70 §6 の 4〜7） |
 |---|---|
 | 434 | `test_t434_mypage_has_no_switches`（§6-4: マイページに必須・種類・縛られているものの切り替えと説明の同意の欄が無い・必須は表示だけ・構造化し直す入口は残る・外した道は 404／405） |
-| 435 | `test_t435_policy_update_once`（§6-5: 既存の利用者にポリシー更新の同意が一度だけ出る（ログインとマイページ・セッションに 1 回）・同意すると terms.accepted に版と本文のハッシュ・もう出ない・同意するまで説明は作らない）、`test_t435b_register_single_consent`（登録の同意は 1 つのチェック・版は app.TERMS_VERSION） |
+| 435 | `test_t435_policy_update_once`（§6-5: 既存の利用者にポリシー更新の同意が一度だけ出る（ログインとマイページ・セッションに 1 回）・同意すると terms.accepted に版と本文のハッシュ・もう出ない・同意するまで説明は作らない）、`test_t435b_register_single_consent`（登録の同意は 1 つのチェック・版は app.TERMS_VERSION）（指示書103 §2-2: 初めての人はリンクを開いても記録せず、確認の画面（§1-5）を出す・見出しは「プライバシーポリシーが更新されました。」・登録の確定では照合の計算より先に記録する） |
 | 436 | `test_t436_connect_page`（§6-6: つながるに「照合の結果」の節が無い・「つながる意味が見つかった相手」の見出しと新しい冒頭の説明・受信箱の案内は残る） |
 | 437 | `test_t437_directory_rows`（§6-7: 登録者一覧は表示名（@ハンドル）と目的の見出しだけ・v4 の人は一行紹介だけ・絞り込みと並びは今のまま） |
 
@@ -755,3 +755,26 @@
 | 450 | `test_t450_footer`（§9-7: 注記の新しい文） |
 | 451 | `test_t451_saved_display_is_not_redrawn`（§9-8: v0.4 で保存した表示は描き直されずにそのまま出る） |
 | 452 | `test_t452_names_in_summary_and_states`（§9-9: 画面3 に「あなた」が残らない・要旨と状態の 1 行にも呼び方の置き換えが効く） |
+
+
+### 103（と追補1）ポリシーの版 2026-12・押したときだけ同意・同意するまで PC に送らない・外の AI を呼ばない — `tests/test_t103.py`
+
+既存のテストの書き換え（指示書103 §2-4。同意のテストは弱めていない）: 161・162（旧 /match を閉じた）・419・429（版 2026-12）・435（初めての人の確認）・479・481（2026-11b の文は `tests/t103_policy.py` の `revert_103` で戻して確かめる・更新のお知らせは §1-4 の文）・310（`_revert_69` の前に 103 の直しを戻す）・`test_auth_ledger`（初回は subject.created だけ）・説明の仕組みのテスト 574・589・597・600（ポリシーと合う版でなければ積まない・入れないことを先に確かめ、その後は門を外して仕組みを見る）・ベクトルのテスト（同意した人として）。
+
+| 項目 | テスト（指示書103 §2-4・追補1 §1〜§3） |
+|---|---|
+| 751 | `test_t751_link_open_does_not_consent`（リンクを開いても subject.created だけ・確認の画面を開いても記録しない・「同意する」で 1 回だけ・もう出ない） |
+| 752 | `test_t752_old_version_sees_update`（前の版だけの人には更新のお知らせ・前の版だけでは送らない・押すと 2026-12 を 1 回） |
+| 753 | `test_t753_register_without_consent_sends_nothing`（同意しないで登録すると、その人の文を PC に 0 回・登録は成立・同意すると待っていた計算をする・二度目は何もしない） |
+| 754 | `test_t754_register_with_consent`（登録の画面で同意して確定すると、照合の計算より先に記録し、その場で計算） |
+| 755 | `test_t755_edit_saved_but_computation_waits`（編集は保存・前の数値のまま・送らない・同意すると計算し直す） |
+| 756 | `test_t756_retry_and_backfill_same_gate`（再試行・欄の後追い・文単位も同じ門・必要像の無い再試行は登録のやり直しへ） |
+| 757 | `test_t757_explanation_needs_current_consent`（v18：前の版だけの人がいる組は 0 回・同意すると作る） |
+| 758 | `test_t758_matching_offer_approval_without_consent`（同意していなくても照合・申し出・承認が動く・送らない） |
+| 759 | `test_t759_no_external_ai_even_with_key`（鍵を置いても、登録・編集・照合・再試行・移行の人・説明で外へ 0 回） |
+| 760 | `test_t760_no_external_ai_url_in_loaded_code`（app が読み込むコードに外の AI の URL・鍵の名前が無い・render.yaml・/match が無い） |
+| 761 | `test_t761_explain_policy_gate`（v07・v17・hf_jobs（許可 1 でも）は積まず・送らず・運営の口に理由の種類）、`test_t761b_v18_local_http_generates`（v18・local_http は作る・見回りもこの版だけ） |
+| 762 | `test_t762_noindex_on_profile_pages`（/u/・/profile/・/api/profile/・/api/timeline/ に noindex） |
+| 763 | `test_t763_section1_sentences_on_each_screen`（§1 の文が画面ごとに一字も変えずに入っている。追補1 §3 で替えた所は追補1 の文） |
+| 764 | `test_t764_privacy_edits_only`（103 の直しの組を戻すと main と同じ） |
+| 765 | `test_t765_one_gate`（門は _pc_send_allowed の 1 つ・PC に送る 3 つのジョブが通る・説明の入力も同意で止まる） |

@@ -302,6 +302,10 @@ def test_t589_route(monkeypatch):
     assert c.post("/ops/explanations/replay", json=body).status_code == 404                       # 鍵が無ければ閉じている
     monkeypatch.setenv(XSV.DRAIN_TOKEN_ENV, DRAIN)
     assert c.post("/ops/explanations/replay", json=body, headers={XSV.DRAIN_HEADER: "x" * 40}).status_code == 404
+    r = c.post("/ops/explanations/replay", json=body, headers={XSV.DRAIN_HEADER: DRAIN})   # ポリシーと合う版でなければ入れない
+    assert r.status_code == 409 and r.get_json()["policy"] == "off" and S.approved_render("x1", "x2", db_path=appmod.DB) is None   # 推論先なし
+    # 説明の版の門（指示書103 追補1 §2：本番で作るのは PC の explain-v18 だけ）は test_t103 で確かめる。ここは積む・作る仕組みだけを見る
+    monkeypatch.setattr(XSV, "policy_problem", lambda: None)
     assert c.post("/ops/explanations/replay", json={**body, "b": "x3"}, headers={XSV.DRAIN_HEADER: DRAIN}).status_code == 403
     assert c.post("/ops/explanations/replay", json={"a": "x1"}, headers={XSV.DRAIN_HEADER: DRAIN}).status_code == 400
     r = c.post("/ops/explanations/replay", json={**body, "store": False, "a": None, "b": None}, headers={XSV.DRAIN_HEADER: DRAIN})

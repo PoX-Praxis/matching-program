@@ -203,7 +203,7 @@ async function runMatch(seekerId) {
 
   const demoBanner = data.demo_mode
     ? `<div style="background:var(--warn-bg);color:var(--warn-text);padding:6px 10px;border-radius:4px;font-size:12px;margin:6px 0">
-         ⚠️ デモモード（ANTHROPIC_API_KEY 未設定）。スコアは固定ロジックの仮値です。実LLM判定にはキーを設定してください。
+         ⚠️ デモモード。スコアは固定ロジックの仮値です（旧 v3 の照合は閉じました。外の AI は呼びません）。
        </div>` : "";
 
   el.innerHTML = demoBanner + `

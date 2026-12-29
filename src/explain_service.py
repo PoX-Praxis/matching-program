@@ -156,6 +156,34 @@ def version_key(cfg=None):
     return RT.version_key(cfg or runtime(), X.SCHEMA_VERSION, X.RELATION_RULE_VERSION)
 
 
+# ── ポリシーと合う版だけで作る（指示書103 追補1 §2）──────────────────────────────────────────
+# 本番で説明を作ってよいのは、経験・意志（なぜ）・背景を渡さず、PC で作る版（いまは explain-v18）だけ。
+# ほかの版（既定の explain-v07 を含む）や hf_jobs のときは、予定にも積まず・1 回も送らない。門はアプリの側（app.py）が
+# この関数で見る。explain-v06〜v17 の設定・鍵・表示と、試しの道具（scripts/）は変えない。
+POLICY_DROPS = ("supporting_material",)           # 経験・意志（なぜ）・背景が入る欄（これを渡さない版だけ）
+POLICY_REASONS = {"off": "推論先が無い", "config": "版の設定が読めない",
+                  "version": "ポリシーと合う版ではない（PC で作り、経験・意志（なぜ）・背景を渡さない版だけ）",
+                  "backend": "PC でない推論先（local_http だけ）"}
+
+
+def policy_problem():
+    """いま本番で説明を作ってよいか。よければ None。だめなら理由の種類（POLICY_REASONS のキー）だけを返す。"""
+    b = backend()
+    if not b:
+        return "off"
+    try:
+        from explain_pipeline import runtime as RT
+        cfg = runtime()
+        pc, rule = RT.is_pc(cfg), RT.inputs(cfg)
+    except Exception:  # noqa: BLE001 — 読めなければ作らない（閉じる側に倒す）
+        return "config"
+    if not pc or not rule or not all(k in RT.INPUT_RULES[rule] for k in POLICY_DROPS):
+        return "version"
+    if b != "local_http":
+        return "backend"
+    return None
+
+
 def startup_check():
     """起動のとき：推論先が設定されていれば、設定のファイルとプロンプトの sha256・必要な環境変数があるかを確かめる。
     足りなければ起動しない。返すのは有無と版の頭だけ（鍵・URL は出さない）。"""

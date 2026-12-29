@@ -3,13 +3,11 @@
 PoX ③ 最小プラットフォーム
   POST /seekers   v3 JSON を受け取り DB に保存
   GET  /seekers   全 seeker を返す
-  POST /match     run_matching を呼び ranking を返す
   POST /approve   承認を記録（相互承認で接続成立）
   GET  /ledger    台帳（全 vessel）を返す
   GET  /          HTML UI
 
 実行: python app.py
-      ANTHROPIC_API_KEY=xxx python app.py  ← 実LLM判定
       POX_DB=/path/to/pox.db python app.py ← DB パス変更
 """
 import sys, os, uuid, secrets, json
@@ -23,12 +21,11 @@ import auth, mailer, anchor, drafts
 from ledger_events import append_event
 from canon import sha256_hex
 from db import (save_seeker, load_all_seekers, save_profile, get_profile_view,
-                get_seeker, list_candidate_pool, get_profile_edit_data,
+                get_profile_edit_data,
                 save_view_overrides, update_seeker_core, list_directory_ids,
                 record_policy_consent, set_profile_visibility, get_profile_visibility,
                 get_view_overrides)
 from profile_view import parse_registration_text, parse_registration_text_report, normalize_to_seeker
-from connection_layer import run_matching
 from ledger import approve, load_all_vessels
 from messages import send_message, get_conversation, get_inbox_summary, get_unread_count
 from community import (create_community, get_community, get_all_communities,
@@ -45,8 +42,10 @@ DB = os.environ.get("POX_DB", "pox.db")
 # メンバー限定面（加入トーク・チャット・参加申請・本人面）のページと API には
 # X-Robots-Tag: noindex, nofollow を付ける。/talk/<id> は公開トークと URL を共有するため
 # robots.txt では分けられず、レスポンス単位のヘッダーが唯一の手段になる。
+# プロフィールのページと、その中身を返す API にも付ける（指示書103 追補1 §3-3。ログインしていない人も URL を
+# 開けば見られるが、検索エンジンには載せないように伝える）。軌跡のページ（/trajectory/）は前から付けている。
 NOINDEX = "noindex, nofollow"
-_NOINDEX_PREFIXES = ("/api/my/",)
+_NOINDEX_PREFIXES = ("/api/my/", "/u/", "/profile/", "/api/profile/", "/api/timeline/")
 
 
 def _mark_noindex():
@@ -148,8 +147,9 @@ print(f"[explanation] backend={_xg_boot['backend']} daily_limit={_xs.daily_limit
 # 説明の生成の流れを本番につなぐ（指示書81）。POX_EXPLAIN_BACKEND が hf_jobs・local_http のときだけ作る（未設定なら作らない）。
 # 設定のファイル・プロンプトの sha256・必要な環境変数が無ければ起動しない。ログには有無と版の頭だけを出す
 import explain_service as _xsv
+import pc_wait as _pc_wait                   # 同意を待つ人の印（指示書103 §2-3）
 _xsv_boot = _xsv.startup_check()
-print(f"[explain] {' '.join(f'{k}={v}' for k, v in _xsv_boot.items())}")
+print(f"[explain] {' '.join(f'{k}={v}' for k, v in _xsv_boot.items())} policy={_xsv.policy_problem() or 'ok'}")
 print(f"[explanation] mode={_xs_boot['mode']} digest_key={_xs_boot['key']} digest_key_prev={_xs_boot['key_prev']} "
       f"import_route={'開いている' if _xs.ops_token_ok(os.environ.get(_xs.OPS_TOKEN_ENV)) else '閉じている'}")
 
@@ -169,7 +169,8 @@ app.config.update(
 # ポリシー本文（最終更新）と揃える。本文差し替えは terms_hash が別途検出する。
 # 2026-11: 6-2（接続の説明）を含む版。説明の同意はこの版に一本化した（指示書70 §4-3。指示書69 の 2026-11-expl-v1 を置き換え。
 # すでに記録した 2026-11-expl-v1 の terms.accepted は消さない）。
-TERMS_VERSION = "2026-11b"
+# 2026-12: 5（データを扱う場所と、外部サービスの利用）・6-2（作る場所と送るもの・削除の方法）を改めた版（指示書103）。
+TERMS_VERSION = "2026-12"
 
 # Postgres 接続時は起動時にスキーマを初期化（冪等・再デプロイ安全）
 if is_postgres():
@@ -316,7 +317,9 @@ def auth_request():
 
 @app.get("/auth/verify")
 def auth_verify():
-    """マジックリンクを検証してセッションを張る。初回のみ台帳へ subject.created / terms.accepted（§3-1）。"""
+    """マジックリンクを検証してセッションを張る。初回のみ台帳へ subject.created（§3-1）。
+    ポリシーへの同意（terms.accepted）は、リンクを開いただけでは記録しない。その後の画面で「同意する」を押したときだけ
+    （指示書103 §2-2）。"""
     token = request.args.get("token", "")
     email_hash = auth.consume_token(token, db_path=DB)
     if not email_hash:
@@ -329,20 +332,18 @@ def auth_verify():
     session.permanent = True   # 30日の有効期限を適用（PERMANENT_SESSION_LIFETIME）
     session["subject_id"] = subject_id
     if created:
-        # 初回のみ（§3-1 step4・§3-3）。best-effort: 失敗してもログインは成立させる。
+        # 初回のみ（§3-1 step4）。best-effort: 失敗してもログインは成立させる。
         try:
             append_event(subject_id, "subject.created",
                          {"subject_id": subject_id, "kind": "individual"}, db_path=DB)
-            append_event(subject_id, "terms.accepted",
-                         {"subject_id": subject_id, "terms_version": TERMS_VERSION,
-                          "terms_hash": _terms_hash()}, db_path=DB)
         except Exception as e:  # noqa: BLE001
             app.logger.warning(f"[auth] 台帳書き込みskip（ログインは成立）: {e}")
     # 401 から誘導された場合は元画面へ戻す（同一ブラウザのみ・§4-2）。既定はマイページ。
     nxt = _safe_next(session.pop("login_next", None)) or f"/mypage?id={subject_id}"
-    # すでに登録している人で、いまの版のポリシーに同意していなければ、このログインで一度だけ更新の同意を出す（指示書70 §4-3）。
+    # いまの版のポリシーに同意していなければ、このログインで一度だけ同意の画面を出す（指示書70 §4-3）。
+    # 初めての人には確認の画面、前の版に同意した人には更新の画面（指示書103 §1-4・§1-5。同じテンプレート）。
     session.pop("policy_prompted", None)
-    if not created and not _policy_consented(subject_id):
+    if not _policy_consented(subject_id):
         return redirect("/policy-update?next=" + _urlquote(nxt, safe=""))
     return redirect(nxt)
 
@@ -645,72 +646,10 @@ def get_seekers():
     return jsonify(rows)
 
 
-@app.post("/match")
-@login_required
-def post_match():
-    """
-    （旧 v3）本人の seeker で照合する。**本人のみ**（指示書55 PR-A: 以前は未認証で body の
-    seeker_id を信じ、誰の照合でも実行できた）。**応答に数値・順位・理由文を入れない**
-    （候補の id を中立の順で返すだけ。スコアは内部でのみ使う）。
-    """
-    body = request.get_json(force=True, silent=True)
-    if body is None:
-        abort(400, "JSON が読めません")
-
-    seeker_id = require_self((body.get("seeker_id") or "").strip() or None)
-    want      = body.get("want", "balanced")
-
-    target_seeker = get_seeker(seeker_id, db_path=DB)
-    if target_seeker is None:
-        abort(404, f"seeker_id={seeker_id!r} が見つかりません")
-
-    candidate_pool = list_candidate_pool(seeker_id, db_path=DB)
-    if not candidate_pool:
-        return jsonify({"error": "候補が0人です。seekerをもう1人以上登録してください。"}), 400
-
-    demo_mode = not bool(os.environ.get("ANTHROPIC_API_KEY"))
-    judge = _demo_judge if demo_mode else None
-
-    try:
-        result = run_matching(target_seeker, candidate_pool, want=want, judge_fn=judge)
-    except RuntimeError as e:
-        return jsonify({"error": str(e)}), 503
-
-    # 数値・順位・理由文（数値を含む）は返さない。候補の id だけを中立の順（id 順）で返す。
-    ids = sorted(r["id"] for r in result.get("ranking", []))
-    return jsonify({"match_run_id": f"run_{uuid.uuid4().hex[:8]}", "demo_mode": demo_mode,
-                    "ranking": [{"id": i} for i in ids]})
-
-
-_IMPL_KEYWORDS = [
-    "実装", "開発", "エンジニア", "SaaS", "バックエンド", "フロント", "API",
-    "DB", "データベース", "コード", "プログラ", "作れる", "プロダクト", "アプリ", "技術",
-]
-
-
-def _bigrams(s: str) -> set:
-    s = (s or "").replace(" ", "").replace("　", "")
-    return {s[i:i + 2] for i in range(len(s) - 1)}
-
-
-def _jaccard(a: str, b: str) -> float:
-    A, B = _bigrams(a), _bigrams(b)
-    if not A or not B:
-        return 0.0
-    return len(A & B) / len(A | B)
-
-
-def _demo_judge(seeker, cand, roles):
-    profile = cand.get("profile", "")
-    hits = sum(1 for k in _IMPL_KEYWORDS if k in profile)
-    comp = round(min(1.0, hits / 3.0), 2)
-    comp_via = roles[0]["role"] if roles else None
-    sim = round(min(1.0, _jaccard(seeker.get("意志", ""), profile) * 2), 2)
-    return {"comp": comp, "comp_via": comp_via, "sim": sim}
-
+# 旧 v3 の照合（POST /match）は閉じた（指示書103 追補1 §1。外の AI を呼ぶ道をコードごと消す。使っている画面は無い）。
 
 # ── v4 embedding接続システム（F章 / 非破壊で並存）────────────────────────────
-# 既存 /seekers・/match（v3.1）はそのまま。v4 は profiles_v4 系テーブルを使う。
+# 既存 /seekers（v3.1）はそのまま（/match は閉じた。指示書103 追補1 §1）。v4 は profiles_v4 系テーブルを使う。
 # Postgres（DATABASE_URL）必須: vector / JSONB / HNSW は SQLite 非対応。
 
 import threading, time as _time
@@ -991,6 +930,16 @@ def _v4_async_job(profile_id, profile_input, necessity, *, is_fallback,
                 profile_id, GEN_ERROR,
                 error="必要像がありません。①をやり直して必要像を含めて再送してください。")
             return
+        if not _pc_send_allowed(profile_id):
+            # いまの版のポリシーに同意するまで、文を PC に新しく送らない（指示書103 §2-3）。台帳の記録は前と同じに書き、
+            # 計算（ベクトル）だけを待つ。同意したら _pc_catch_up が待っていた計算をする。
+            _pc_wait.mark(profile_id, "v4", db_path=DB)
+            if publish_ledger:
+                _publish_profile_structured_best_effort(profile_id, profile_input)
+                nid = _publish_necessity_best_effort(profile_id, profile_input, necessity, vectorize=False)
+                if nid:
+                    _pc_wait.mark(profile_id, f"nec:{nid}", db_path=DB)
+            return
         _run_with_retry(
             lambda: vectorize_profile_v4(
                 store, profile_id, profile_input, necessity["necessity_text"]))
@@ -1074,7 +1023,7 @@ def _publish_profile_structured_best_effort(profile_id, profile_input):
         app.logger.warning(f"[profile.structured] 記録skip（本体は成功）: {e}")
 
 
-def _publish_necessity_best_effort(profile_id, profile_input, necessity):
+def _publish_necessity_best_effort(profile_id, profile_input, necessity, vectorize=True):
     """必要像を 1:N 台帳（necessities）へ記録し、必要像ベクトルを実体化する（指示書17 §7）。
 
     失敗しても登録・照合・ベクトル化本体には一切影響させない（best-effort）。
@@ -1082,10 +1031,11 @@ def _publish_necessity_best_effort(profile_id, profile_input, necessity):
     - content_hash が直前と同一なら関数側で churn スキップ（編集の再ベクトル化で本文が
       変わらないケースを弾く）。
     - vectorize_necessity は build_vectors と同一の embed() を通す（本番 nomic／ローカル stub）。
+    - vectorize=False（同意を待つ人。指示書103 §2-3）: 記録だけして、ベクトルを作らずに必要像の id を返す。
     """
     try:
         if not necessity:
-            return
+            return None
         import necessities as _nec
         nec_in = {**necessity, "will_text": profile_input.get("will_text", "")}
         r = _nec.publish_necessity(
@@ -1094,9 +1044,12 @@ def _publish_necessity_best_effort(profile_id, profile_input, necessity):
             actor=profile_id, db_path=DB,
         )
         if not r.get("skipped"):
+            if not vectorize:
+                return r["necessity_id"]
             _nec.vectorize_necessity(r["necessity_id"], db_path=DB)
     except Exception as e:  # noqa: BLE001
         app.logger.warning(f"[necessity-1:N] 記録skip（本体は成功）: {e}")
+    return None
 
 
 def _spawn_v4_job(profile_id, profile_input, necessity, *, is_fallback,
@@ -1181,9 +1134,7 @@ def post_v4_seeker():
          build_user_necessity で **無検証で信頼せず** 範囲検証・クランプし、
          γ は compute_gamma で算出（供給 gamma は使わない）。受付で profile+necessity
          を同期保存（status=preparing）→ 202。ベクトル化は非同期。
-      B. 必要像フィールド無し（フォールバック・判断B）:
-         受付で profile のみ同期保存（status=preparing）→ 202。必要像のサーバー生成
-         （ANTHROPIC_API_KEY 必須）とベクトル化を非同期ジョブで実行。
+      B. 必要像フィールド無し: 受け付けない（400。サーバーでは必要像を作らない。指示書28 §6-1・103 追補1 §1）。
 
     supporting_raw は保存するが embedding/② には redacted のみ渡す（I章）。
     s,u,γ,p,α,β は ② が所有。生ベクトルはレスポンスに含めない。
@@ -1248,12 +1199,27 @@ def get_v4_seeker_status(profile_id):
     return jsonify(out)
 
 
+def _v4_input_of(profile):
+    """保存してある v4 の行から、ベクトル化の入力を組み立てる（再試行と、同意の後の計算が使う）。"""
+    return {
+        "will_text":      profile.get("will_text", ""),
+        "state_have":     profile.get("state_have", ""),
+        "state_can_type": profile.get("state_can_type", ""),
+        "state_bound":    profile.get("state_bound", ""),
+        "state_unsorted": profile.get("state_unsorted", ""),
+        "supporting_raw": profile.get("supporting_raw") or {},
+    }
+
+
+NO_NECESSITY_RETRY = "必要像がありません。サーバーでは必要像を作りません。登録をやり直してください（構造化のプロンプトで必要像を含めて作り、貼り付けてください）。"
+
+
 @app.post("/v4/seekers/<profile_id>/retry")
 @login_required
 def retry_v4_seeker(profile_id):
     """
-    失敗した非同期生成を再試行する。保存済み necessity があれば再ベクトル化のみ、
-    無ければフォールバック生成からやり直す。status=preparing に戻して再ジョブ。
+    失敗した非同期生成を再試行する。保存済み necessity があれば再ベクトル化のみ。
+    無ければ、サーバーで必要像を作らず、登録のやり直しを案内する（指示書103 追補1 §1。ジョブは起こさない）。
 
     本人限定（指示書22 / 27 §2-4）: 他人の id で再試行を起動できないようゲートする。
     """
@@ -1269,22 +1235,16 @@ def retry_v4_seeker(profile_id):
     if profile is None:
         return jsonify({"error": "プロフィールが見つかりません"}), 404
 
-    profile_input = {
-        "will_text":      profile.get("will_text", ""),
-        "state_have":     profile.get("state_have", ""),
-        "state_can_type": profile.get("state_can_type", ""),
-        "state_bound":    profile.get("state_bound", ""),
-        "state_unsorted": profile.get("state_unsorted", ""),
-        "supporting_raw": profile.get("supporting_raw") or {},
-    }
+    profile_input = _v4_input_of(profile)
     necessity = store.get_necessity(profile_id, MODEL_TAG)
-    is_fallback = necessity is None  # necessity 未保存なら②生成からやり直す
+    if necessity is None:            # サーバーで必要像を作らない（指示書103 追補1 §1）。登録のやり直しへ
+        return jsonify({"error": NO_NECESSITY_RETRY, "register_url": "/register"}), 409
 
     store.set_generation_status(profile_id, GEN_PREPARING, error=None)
-    _spawn_v4_job(profile_id, profile_input, necessity, is_fallback=is_fallback)
+    _spawn_v4_job(profile_id, profile_input, necessity, is_fallback=False)
     return jsonify({
         "id": profile_id, "generation_status": GEN_PREPARING,
-        "route": "fallback" if is_fallback else "user-supplied",
+        "route": "user-supplied",
         "status_url": f"/v4/seekers/{profile_id}/status",
     }), 202
 
@@ -1362,7 +1322,11 @@ def _confirm_v5_ledger(pid, doc, assigned, prof, draft):
 
 
 def _v5_sentence_job(pid, offer):
-    """文単位ベクトル（必要像の文＝query／与え像の文＝passage）を作る。失敗しても確定は成立済み。"""
+    """文単位ベクトル（必要像の文＝query／与え像の文＝passage）を作る。失敗しても確定は成立済み。
+    いまの版のポリシーに同意するまで作らない（文を PC に送らない。指示書103 §2-3。同意したら _pc_catch_up が作る）。"""
+    if not _pc_send_allowed(pid):
+        _pc_wait.mark(pid, "v5", db_path=DB)
+        return
     try:
         import v5
         import necessities as _nec
@@ -1387,8 +1351,12 @@ def _v5_sentence_job(pid, offer):
 
 
 def _state_slot_job(sid):
-    """現状の欄ごとのベクトル（表示用。判定には使わない）。公開プロフィールの欄の文で作る。失敗しても何も壊さない。"""
+    """現状の欄ごとのベクトル（表示用。判定には使わない）。公開プロフィールの欄の文で作る。失敗しても何も壊さない。
+    いまの版のポリシーに同意するまで作らない（文を PC に送らない。指示書103 §2-3）。"""
     try:
+        if not _pc_send_allowed(sid):
+            _pc_wait.mark(sid, "slots", db_path=DB)
+            return
         import v5
         import necessities as _nec
         from embedding_config import MODEL_TAG
@@ -1642,6 +1610,25 @@ def confirm_draft(draft_id):
         assigned = v5.assign_purposes(d["subject_id"], v5_doc, mapping, db_path=DB)
         flat["v5"] = {**v5_doc, "purposes": [{**p, "purpose_id": pid} for pid, p in assigned]}
 
+    # プライバシーポリシー同意の証跡（確定時に記録・best-effort。従来 /seekers で記録していた分）。
+    # 照合の計算（PC に文を送るジョブ）より先に記録する（指示書103 §2-3。同意した人の文だけを送る門を、このジョブも通る）。
+    pid0 = d["subject_id"]
+    if cbody.get("privacy_policy_agreed"):
+        try:
+            record_policy_consent(pid0, str(cbody.get("privacy_policy_version") or ""), db_path=DB)
+        except Exception as e:  # noqa: BLE001
+            app.logger.warning(f"[policy-consent] 記録skip（確定は成功）: {e}")
+
+    # 登録時の同意は 1 つ（利用規約・プライバシーポリシー。接続の説明を含む。指示書70 §4-1・§4-3）。
+    # いまの版を terms.accepted に記録する（すでに記録していれば書かない）。この確定のジョブが全部を作り直すので、
+    # 前に待っていた計算はしない（印は消す。指示書103 §2-3）。
+    if cbody.get("privacy_policy_agreed"):
+        try:
+            _record_policy_consent(pid0, catch_up=False)
+            _pc_wait.clear(pid0, db_path=DB)
+        except Exception as e:  # noqa: BLE001
+            app.logger.warning(f"[policy-consent] terms.accepted 記録skip（確定は成功）: {e}")
+
     # 受付（profiles_v4 / derived_necessity へ）＋ベクトル化ジョブ起動（非同期）。
     # 台帳は confirm が同期で書くので、ジョブ側の台帳書き込みは抑止（publish_ledger=False）。
     try:
@@ -1671,21 +1658,6 @@ def confirm_draft(draft_id):
             seeking=seeking, source_snapshot_hash=prof.get("content_hash"),
             generator_tag=generator_tag, attempt_n=d["attempt_n"],
             actor=pid, db_path=DB)
-
-    # プライバシーポリシー同意の証跡（確定時に記録・best-effort。従来 /seekers で記録していた分）。
-    if cbody.get("privacy_policy_agreed"):
-        try:
-            record_policy_consent(pid, str(cbody.get("privacy_policy_version") or ""), db_path=DB)
-        except Exception as e:  # noqa: BLE001
-            app.logger.warning(f"[policy-consent] 記録skip（確定は成功）: {e}")
-
-    # 登録時の同意は 1 つ（利用規約・プライバシーポリシー。接続の説明を含む。指示書70 §4-1・§4-3）。
-    # いまの版を terms.accepted に記録する（すでに記録していれば書かない）。
-    if cbody.get("privacy_policy_agreed"):
-        try:
-            _record_policy_consent(pid)
-        except Exception as e:  # noqa: BLE001
-            app.logger.warning(f"[policy-consent] terms.accepted 記録skip（確定は成功）: {e}")
 
     if new_handle:
         try:
@@ -1789,14 +1761,10 @@ def post_v4_match():
     if not seeker_id:
         return jsonify({"error": "seeker_id が必要です"}), 400
     top_k = body.get("top_k")
-    # 旧 v3 利用者の一括 v4 化は運用の操作なので、開発時（POX_DEBUG=1）だけ受け付ける。
-    migrate_pool = bool(body.get("migrate_pool")) and _debug_enabled()
 
     from db_v4 import match_v4
     from embedding_config import MODEL_TAG
-    from migrate_v4 import ensure_migrated
     store = _v4_store()
-    loader = lambda uid: get_seeker(uid, db_path=DB)
 
     # §7-5: query 単位を必要像へ。明示 necessity_id か、seeker 本人の生きた必要像があれば
     # 必要像起点で照合し、無い/未ベクトル化なら人起点へフォールバック（個人は同一結果）。
@@ -1807,15 +1775,8 @@ def post_v4_match():
     if not _matching_available():
         return jsonify({"status": "unavailable", "results": [],
                         "reason": "照合の準備中です（埋め込みのモデルが設定されていません）"}), 200
-    # F-5 遅延移行: seeker が v3.1 のみなら、ここで一度だけ v4 へ移行してから照合。
-    try:
-        ensure_migrated(store, seeker_id, loader)
-        # 移行期のブリッジ: 明示要求時のみ既存 v3.1 全員も v4 化（既定は真の遅延）。
-        if migrate_pool:
-            for row in load_all_seekers(db_path=DB):
-                ensure_migrated(store, row["id"], loader)
-    except Exception as e:
-        return jsonify({"error": f"移行失敗: {e}"}), 500
+    # 照合の中で移行しない（指示書103 追補1 §1。移行には必要像が要り、サーバーでは必要像を作らない）。
+    # v3 だけの人は v4 の必要像が無いので、下の no_necessity（言語化への案内）を返す。
 
     # 現行タグのベクトルを持たない人（モデルの切替の途中）は、**その人だけ**照合から外す（指示書65B-1。以前は 1 人でも
     # いると全員の照合を止めていた＝自分の判定が他人の登録で変わる）。候補は現行タグの行だけから取るので、他の人は
@@ -2799,6 +2760,9 @@ def ops_explanations_drain():
         abort(404)
     if not _xsv.backend():
         return jsonify({"started": False, "backend": "off"}), 200
+    why = _xsv.policy_problem()
+    if why:                              # ポリシーと合う版でなければ、積まず・送らない（指示書103 追補1 §2）
+        return jsonify({"started": False, "policy": why}), 200
     body = request.get_json(force=True, silent=True) or {}
     verify = body.get("verify") is True
     queued = 0
@@ -2882,6 +2846,9 @@ def ops_explanations_replay():
     いまの二人の入力から描いたものが記録と一つでも違えば、違う位置と種類だけを返し、入れない。応答に文は出さない。"""
     if not _xsv.drain_token_ok(request.headers.get(_xsv.DRAIN_HEADER)):
         abort(404)
+    why = _xsv.policy_problem()
+    if why:                              # 本番に説明を入れるのは、ポリシーと合う版だけ（指示書103 追補1 §2）
+        return jsonify({"error": "ポリシーと合う版ではないため、入れません", "policy": why}), 409
     raw = request.get_data(cache=False)
     if len(raw) > 8 * 1024 * 1024:
         return jsonify({"error": "大きすぎます"}), 413
@@ -2914,7 +2881,7 @@ def ops_explanations_status():
     if not _xsv.drain_token_ok(request.headers.get(_xsv.DRAIN_HEADER)):
         abort(404)
     import explain_queue as _xq
-    return jsonify({"backend": _xsv.backend() or "off", "queue": _xq.counts(db_path=DB),
+    return jsonify({"backend": _xsv.backend() or "off", "policy": _xsv.policy_problem() or "ok", "queue": _xq.counts(db_path=DB),
                     "last_batch": _xq.last_batch_started(_xsv.backend() or "", db_path=DB),
                     "jobs": _xsv.jobs_status(db_path=DB),
                     **({"failures": _xsv.failure_status(DB)} if _xsv.failure_status(DB) else {}),   # 指示書102 §2-5（explain-v18 だけ）
@@ -2940,19 +2907,80 @@ def _policy_consented(sid):
         return False
 
 
+def _policy_ever_consented(sid):
+    """版を問わず、ポリシーに一度でも同意したか（同意の画面を、更新のお知らせにするか初めての確認にするか。指示書103 §1-4・§1-5）。"""
+    try:
+        import ledger_events as le
+        return any((e.get("payload") or {}).get("document") in (None, "privacy")
+                   for e in le.get_events(type_="terms.accepted", actor=sid, db_path=DB))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _explanation_consented(sid):
     """説明を作ってよいか: いまの版のポリシーに同意しているか（指示書70 §4-3。同意するまで、その人の説明は作らない）。"""
     return _policy_consented(sid)
 
 
-def _record_policy_consent(sid):
-    """いまの版のポリシーへの同意を terms.accepted として台帳に記録する（版と本文のハッシュ。一度だけ）。"""
+def _record_policy_consent(sid, catch_up=True):
+    """いまの版のポリシーへの同意を terms.accepted として台帳に記録する（版と本文のハッシュ。一度だけ）。
+    本人が「同意する」を押したとき（または登録の画面で同意して確定したとき）だけ呼ぶ（指示書103 §2-2）。
+    catch_up: 同意を待っていた計算をする（指示書103 §2-3）。登録の確定は、その後のジョブが全部を作り直すので外す。"""
     if _policy_consented(sid):
         return False
     append_event(sid, "terms.accepted", {"subject_id": sid, "terms_version": TERMS_VERSION,
                                          "terms_hash": _terms_hash()}, db_path=DB)
     _explanation_trigger(sid)          # 同意した人の説明を作れるようになる（off なら何もしない）
+    if catch_up:
+        _pc_catch_up(sid)
     return True
+
+
+def _pc_send_allowed(sid):
+    """この人の文を PC（照合の計算・接続の説明）に新しく送ってよいか（指示書103 §2-3）。
+    門は 1 つ：いまの版のポリシーに同意していること。前の版だけに同意した人・同意していない人の文は送らない。
+    すでに計算した照合の数値は、そのまま使う（ここは新しく送るときだけを止める）。"""
+    return _policy_consented(sid)
+
+
+def _pc_catch_up(sid):
+    """同意の後、待っていた計算をする（指示書103 §2-3）。待っていなければ何もしない。テストでは同じスレッドで。"""
+    try:
+        jobs = _pc_wait.jobs_of(sid, db_path=DB)
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning(f"[pc-wait] 待ちの印が読めない（同意は記録済み）: {type(e).__name__}")
+        return
+    if not jobs:
+        return
+
+    def job():
+        try:
+            if ("v4" in jobs or "v5" in jobs) and is_postgres():
+                from db_v4 import MODEL_TAG
+                store = _v4_store()
+                prof = store.get_profile(sid)
+                nec = store.get_necessity(sid, MODEL_TAG) if prof is not None else None
+                if prof is not None and nec is not None:
+                    # 台帳の記録は待つ前に書いてある。ここは計算（全文ベクトル・現状の欄）だけ
+                    _v4_async_job(sid, _v4_input_of(prof), nec, is_fallback=False, publish_ledger=False)
+            if "v5" in jobs:
+                import v5
+                offer = v5.latest_offer(sid, db_path=DB)
+                if offer:
+                    _v5_sentence_job(sid, offer)
+            if "slots" in jobs and not ("v4" in jobs or "v5" in jobs):
+                _state_slot_job(sid)
+            import necessities as _nec
+            for j in jobs:
+                if j.startswith("nec:") and _nec.query_vectors(j[4:], db_path=DB) is None:
+                    _nec.vectorize_necessity(j[4:], db_path=DB)
+            _pc_wait.clear(sid, db_path=DB)
+        except Exception as e:  # noqa: BLE001
+            app.logger.warning(f"[pc-wait] 待っていた計算に失敗（同意は記録済み）: {type(e).__name__}")
+    if app.config.get("TESTING"):
+        job()
+    else:
+        threading.Thread(target=job, daemon=True).start()
 
 
 def _explanation_bound_allowed(sid):
@@ -3128,8 +3156,9 @@ def _explain_ctx():
 
 
 def _explain_kick():
-    """local_http：予定が入ったら、すぐ作る（裏で。テストでは同じスレッドで）。止まっていれば予定に残る。"""
-    if _xsv.backend() != "local_http":
+    """local_http：予定が入ったら、すぐ作る（裏で。テストでは同じスレッドで）。止まっていれば予定に残る。
+    ポリシーと合う版でなければ作らない（指示書103 追補1 §2）。"""
+    if _xsv.backend() != "local_http" or _xsv.policy_problem():
         return
 
     def job():
@@ -3167,6 +3196,10 @@ def _explanation_trigger(sid):
     """きっかけを裏で動かす（テストでは同じスレッドで）。失敗しても登録・保存は成立済み。
     指示書81: 推論先（POX_EXPLAIN_BACKEND）があれば、その人の許可リストの組を予定に積む（local_http はすぐ作る）。"""
     if _xsv.backend():
+        why = _xsv.policy_problem()
+        if why:                          # ポリシーと合う版でなければ、予定にも積まない（指示書103 追補1 §2。理由の種類だけ）
+            app.logger.warning(f"[explain] 作らない（{why}）")
+            return
         try:
             if _xsv.enqueue_for(sid, db_path=DB, ctx=_explain_ctx()):
                 _explain_kick()
@@ -3949,15 +3982,16 @@ def mypage():
 
 @app.get("/policy-update")
 def policy_update():
-    """プライバシーポリシーの更新（接続の説明について）の同意。すでに登録している人に一度だけ出す（指示書70 §4-3）。
-    「あとで」でも先へ進める（同意するまで、その人の説明は作らない）。"""
+    """いまの版のプライバシーポリシーへの同意の画面。ログインで一度だけ出す（指示書70 §4-3）。
+    前の版に同意した人には更新のお知らせ（指示書103 §1-4）、一度も同意していない人には確認（§1-5）。
+    「あとで」でも先へ進める（同意するまで、文を新しくパソコンに送らず、その人の説明も作らない）。"""
     nxt = _safe_next(request.args.get("next")) or "/mypage"
     sid = current_subject_id()
     if not sid or _policy_consented(sid):
         return redirect(nxt)
     session["policy_prompted"] = TERMS_VERSION      # このセッションでは、もう出さない
     _mark_noindex()
-    return render_template("policy_update.html", next_url=nxt)
+    return render_template("policy_update.html", next_url=nxt, first=not _policy_ever_consented(sid))
 
 
 # ── 新規ページルート ────────────────────────────────────────
@@ -5034,7 +5068,8 @@ def _to_profile(seeker: dict) -> str:
 
 
 # 説明の予定を裏で見る（指示書81）。推論先（POX_EXPLAIN_BACKEND）が設定されているときだけ。間隔の中で、作るときに作る
-_xsv.start_scheduler(_explain_ctx(), db_path=DB, keepalive=os.environ.get("RENDER_EXTERNAL_URL"))
+if _xsv.policy_problem() is None:            # ポリシーと合う版のときだけ、裏の見回りを動かす（指示書103 追補1 §2）
+    _xsv.start_scheduler(_explain_ctx(), db_path=DB, keepalive=os.environ.get("RENDER_EXTERNAL_URL"))
 
 
 if __name__ == "__main__":

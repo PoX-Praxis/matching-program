@@ -50,6 +50,8 @@ SECTION_69_START, SECTION_69_END = "<h2>6-2. 接続の説明（AI による説�
 
 
 def _revert_69(now):
+    from t103_policy import revert_103                       # 指示書103 の直し（組の分だけ）を先に戻す
+    now = revert_103(now)
     assert now.count("最終更新：2026年11月") == 1 and now.count(SECTION_69_START) == 1
     i, j = now.index(SECTION_69_START), now.index(SECTION_69_END)
     return (now[:i] + now[j:]).replace("最終更新：2026年11月", "最終更新：2026年10月")

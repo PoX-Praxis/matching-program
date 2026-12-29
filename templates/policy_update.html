@@ -1,8 +1,9 @@
 {% extends "_base.html" %}
-{% block title %}プライバシーポリシーの更新 — PoX{% endblock %}
+{% block title %}{% if first %}プライバシーポリシーの確認{% else %}プライバシーポリシーの更新{% endif %} — PoX{% endblock %}
 {% block head %}
 <style>
   .pu p{font-size:14px;line-height:1.9;color:var(--text-sub);margin:0 0 14px}
+  .pu ul{font-size:14px;line-height:1.9;color:var(--text-sub);margin:0 0 14px}
   .pu .acts{display:flex;align-items:center;gap:18px;margin-top:22px;flex-wrap:wrap}
   .pu button{border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);border-radius:6px;font-size:15px;
        font-weight:700;padding:11px 22px;cursor:pointer}
@@ -11,18 +12,32 @@
 </style>
 {% endblock %}
 {% block content %}
-{#- 指示書70 §4-3: すでに登録している人に、次のログインで一度だけ出す。同意すると terms.accepted にポリシーの版を記録する。
-    「あとで」でも先へ進める（同意するまで、その人の説明は作らない。取り込み分は出し続ける）。 -#}
+{#- 指示書70 §4-3・指示書103 §1-4・§1-5: いまの版のポリシーに同意していない人に、ログインで一度だけ出す。
+    前の版に同意した人には更新のお知らせ、初めての人には確認（同じ画面を、言葉を替えて使う）。
+    「同意する」を押したときだけ terms.accepted にポリシーの版を記録する（リンクを開いただけでは記録しない）。
+    「あとで」でも先へ進める（同意するまで、文を新しくパソコンに送らず、説明も作らない。登録のときに改めて確かめる）。 -#}
 <main class="l-prose pu">
-  <h1>プライバシーポリシーが更新されました（接続の説明について）。</h1>
-  <p>プライバシーポリシーの「6-2. 接続の説明（AI による説明）について」を改めました（版 2026-11b）。<br>
-    変わったのは 2 点です。</p>
+{% if first %}
+  <h1>プライバシーポリシーの確認</h1>
+  <p>PoX を使う前に、プライバシーポリシーをお読みください。とくに、次の 3 つを知っておいてください。</p>
   <ul>
-    <li>申請から承認までの「やり取り」を保存します。承認されたときは残り、見送り・取り下げのときは消えます。</li>
-    <li>接続の内容を非公開にできる時期を、公開の機能ができたときに、接続のページから、に改めました。</li>
+    <li>登録したプロフィールは、PoX にログインしていない人も含めて、ほかの人が見ることができます。</li>
+    <li>照合の計算と、接続の説明の作成のために、あなたの文章を、運営者が管理するパソコンの中の AI に送ります。通信は Cloudflare 社の中継を通ります。外部の AI のサービスには頼みません。</li>
+    <li>誰と接続したかという事実は、公開され、記録に残ります。</li>
   </ul>
-  <p><a href="/privacy#explanation" target="_blank">プライバシーポリシーを読む</a></p>
-  <p>同意するまで、あなたについての説明は作りません。</p>
+  <p><a href="/privacy" target="_blank">プライバシーポリシーを読む</a></p>
+{% else %}
+  <h1>プライバシーポリシーが更新されました。</h1>
+  <p>プライバシーポリシーを改めました（版 2026-12）。大事な点は 4 つです。</p>
+  <ul>
+    <li><strong>照合の計算と、接続の説明の作成は、運営者が管理するパソコンの中の AI で行います。</strong> そのために、あなたの文章をそのパソコンに送ります。照合の計算は、これまでもこの方法で行っていましたが、ポリシーに書いていませんでした。申し訳ありません。</li>
+    <li>通信は Cloudflare 社の中継を通ります。外部の AI のサービスには頼みません。</li>
+    <li>意志の「なぜ」・背景・経験は、説明には使いません。</li>
+    <li>削除の方法と、かかる日数を書きました。</li>
+  </ul>
+  <p>同意するまで、あなたの文章を新しくパソコンに送ることと、あなたについての説明を作ることはしません。すでに計算した照合の数値は、そのまま使います。</p>
+  <p><a href="/privacy" target="_blank">プライバシーポリシーを読む</a></p>
+{% endif %}
   <div class="acts">
     <button type="button" id="agree">同意する</button>
     <a class="later" id="later" href="{{ next_url }}">あとで</a>

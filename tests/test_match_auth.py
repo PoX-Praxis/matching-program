@@ -70,10 +70,13 @@ def test_t161_v4_match_self_only(v4):
 
 
 def test_t161_legacy_match_self_only(monkeypatch):
+    """旧 v3 の照合（POST /match）は閉じた（指示書103 追補1 §1。外の AI を呼ぶ道をコードごと消した）。鍵があっても無い。"""
     monkeypatch.delenv("POX_DEBUG", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-not-a-key")
     appmod.DB = os.path.join(tempfile.mkdtemp(), "t.db")
-    assert _cli().post("/match", json={"seeker_id": "me"}).status_code == 401
-    assert _cli("c1").post("/match", json={"seeker_id": "me"}).status_code == 403
+    for c in (_cli(), _cli("c1"), _cli("me")):
+        assert c.post("/match", json={"seeker_id": "me"}).status_code in (404, 405)
+    assert not any(r.rule == "/match" for r in appmod.app.url_map.iter_rules())
 
 
 def test_t161_necessity_id_of_others_is_forbidden(v4, monkeypatch):
@@ -97,13 +100,12 @@ def test_t162_no_numbers_in_response(v4):
 
 
 def test_t162_legacy_match_returns_ids_only(monkeypatch):
+    """旧 v3 の照合は閉じた（指示書103 追補1 §1）。数値・理由文・順位を返す口は無い（404）。"""
     monkeypatch.delenv("POX_DEBUG", raising=False)
     appmod.DB = os.path.join(tempfile.mkdtemp(), "t.db")
-    monkeypatch.setattr(appmod, "get_seeker", lambda uid, db_path=None: {"意志": "x"})
-    monkeypatch.setattr(appmod, "list_candidate_pool",
-                        lambda uid, db_path=None: [{"id": "b", "profile": "実装"}, {"id": "a", "profile": "x"}])
-    d = _cli("me").post("/match", json={"seeker_id": "me"}).get_json()
-    assert d["ranking"] == [{"id": "a"}, {"id": "b"}]                         # 数値・理由文・順位なし
+    r = _cli("me").post("/match", json={"seeker_id": "me"})
+    assert r.status_code in (404, 405)
+    assert "ranking" not in (r.get_data(as_text=True) or "")
 
 
 # ── 165: 最も効いた軸（律速軸の逆） ─────────────────────────────────────────

@@ -311,6 +311,10 @@ def test_t574_app_wiring(cfg, llama, people, monkeypatch):
     import display_names
     display_names.set_display_name("u1", "架空P1", db_path=appmod.DB)
     display_names.set_display_name("u2", "架空P2", db_path=appmod.DB)
+    appmod._explanation_trigger("u1")                                            # ポリシーと合う版でなければ積まない（既定 explain-v07）
+    assert Q.row("u1|u2", appmod.DB) is None
+    # 説明の版の門（指示書103 追補1 §2：本番で作るのは PC の explain-v18 だけ）は test_t103 で確かめる。ここは積む・作る仕組みだけを見る
+    monkeypatch.setattr(XSV, "policy_problem", lambda: None)
     appmod._explanation_trigger("u1")                                            # 積んで、すぐ作る（local_http）
     assert Q.row("u1|u2", appmod.DB)["status"] == "done"
     c = appmod.app.test_client()

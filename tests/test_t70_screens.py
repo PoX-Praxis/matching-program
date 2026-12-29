@@ -53,16 +53,24 @@ def _terms(sid):
 
 
 def test_t435_policy_update_once(db, monkeypatch):
-    # 新しく来た人: 初回のログインでいまの版を記録する。更新の同意は出ない
+    # 新しく来た人: 初回のログインでは同意を記録しない（指示書103 §2-2）。初めての人の確認を一度だけ出す
     c_new = appmod.app.test_client()
     r = _login(c_new, "new@example.com")
-    assert r.status_code == 302 and r.headers["Location"].startswith("/mypage")
-    # すでに登録している人（前の版 2026-09 に同意して登録した）
+    assert r.status_code == 302 and r.headers["Location"].startswith("/policy-update?next=")
+    with c_new.session_transaction() as s:
+        new_sid = s["subject_id"]
+    assert _terms(new_sid) == []
+    first = c_new.get(r.headers["Location"]).get_data(as_text=True)
+    assert "<h1>プライバシーポリシーの確認</h1>" in first and "プライバシーポリシーが更新されました" not in first
+    assert _terms(new_sid) == []                                                   # 画面を開いただけでも記録しない
+    # すでに登録している人（前の版 2026-09 に同意して登録した。前は初回のログインで記録していた）
     monkeypatch.setattr(appmod, "TERMS_VERSION", "2026-09")
     c = appmod.app.test_client()
     _login(c, "kaoru@example.com")
     with c.session_transaction() as s:
         sid = s["subject_id"]
+    appmod.append_event(sid, "terms.accepted", {"subject_id": sid, "terms_version": "2026-09", "terms_hash": "x"},
+                        db_path=appmod.DB)
     assert [t["terms_version"] for t in _terms(sid)] == ["2026-09"]
     monkeypatch.setattr(appmod, "TERMS_VERSION", "2026-11")
     # 次のログインで、一度だけ更新の同意を出す（戻り先を保つ）
@@ -71,7 +79,8 @@ def test_t435_policy_update_once(db, monkeypatch):
     page = c.get(r.headers["Location"])
     body = page.get_data(as_text=True)
     assert page.status_code == 200
-    assert "プライバシーポリシーが更新されました（接続の説明について）。" in body and ">同意する</button>" in body
+    assert "<h1>プライバシーポリシーが更新されました。</h1>" in body and ">同意する</button>" in body    # 指示書103 §1-4
+    assert "プライバシーポリシーの確認" not in body
     assert 'href="/mypage?id=' in body                                            # 「あとで」でも先へ進める
     assert c.get(f"/mypage?id={sid}").status_code == 200                           # 同じセッションでは、もう出ない
     assert appmod._explanation_consented(sid) is False                             # 同意するまで説明は作らない
@@ -105,7 +114,10 @@ def test_t435b_register_single_consent():
     assert f'const PRIVACY_POLICY_VERSION = "{appmod.TERMS_VERSION}";' in html     # 版は app.TERMS_VERSION の 1 か所
     src = open(os.path.join(ROOT, "app.py"), encoding="utf-8").read()
     confirm = src[src.index("# 登録時の同意は 1 つ"):src.index("if new_handle:", src.index("# 登録時の同意は 1 つ"))]
-    assert "_record_policy_consent(pid)" in confirm                                # 登録の確定で版を記録する
+    assert "_record_policy_consent(pid0, catch_up=False)" in confirm               # 登録の確定で版を記録する
+    # 照合の計算（PC に送るジョブ）より先に記録する（指示書103 §2-3）
+    body = src[src.index("def confirm_draft("):src.index("def ", src.index("def confirm_draft(") + 10)]
+    assert body.index("_record_policy_consent(pid0") < body.index("_ingest_v4_from_flat(")
 
 
 # ── 436（§6-6）つながる: 照合の結果の節が無く、新しい見出しと冒頭の説明 ─────────────────────────────────────

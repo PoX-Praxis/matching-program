@@ -260,8 +260,9 @@ def test_t187_public_axis_values():
 # ── 190 新規登録者が同じタグで母集団に入る ──────────────────────────────────────
 def test_t190_new_registrant_enters_pool_with_same_tag():
     store = MemoryStore()
-    ingest_profile_v4(store, "me", {"will_text": "つなぐ", "state_have": "設計"})
-    ingest_profile_v4(store, "newcomer", {"will_text": "作る", "state_have": "実装"})
+    from necessity_fake import demo_generate   # サーバーは必要像を作らない（指示書103 追補1 §1）
+    ingest_profile_v4(store, "me", {"will_text": "つなぐ", "state_have": "設計"}, generator_fn=demo_generate)
+    ingest_profile_v4(store, "newcomer", {"will_text": "作る", "state_have": "実装"}, generator_fn=demo_generate)
     assert "newcomer" in store.candidate_ids("me", MODEL_TAG)
     assert ("newcomer", MODEL_TAG) in store.vectors
     import inspect, db_v4

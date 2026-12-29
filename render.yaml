@@ -6,8 +6,8 @@
 ##
 ## セットアップ手順:
 ##   1. GitHub リポジトリを Render に接続し、このファイルがあるブランチを選択。
-##   2. Render ダッシュボードで pox-web の環境変数 ANTHROPIC_API_KEY を手入力。
-##      （sync: false のためコードにもこのファイルにも値は入らない）
+##   2. 秘密の環境変数（sync: false）は Render ダッシュボードで手入力する（コードにもこのファイルにも値は入らない）。
+##      外の AI の鍵は入れない（指示書103 追補1 §1。サーバーは外の AI を呼ばない）。
 ##   3. push するたびに自動デプロイ。DB は再デプロイで消えない。
 
 services:
@@ -22,8 +22,6 @@ services:
         fromDatabase:
           name: pox-db
           property: connectionString
-      - key: ANTHROPIC_API_KEY
-        sync: false          # Render ダッシュボードで手入力。コードにもここにも値を書かない。
       - key: PYTHON_VERSION
         value: "3.12"
       - key: POX_DEBUG

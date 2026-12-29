@@ -292,6 +292,24 @@ def _d101():
         return False
 
 
+# 表示の規則 d102-v1（指示書102 §1-4）＝ d101-v1 ＋「この説明について」の中の一文。切り替えの形は d101-v1 と同じ
+# （説明の流れの入口が、いまの版の設定に `[pipeline] display = "d102-v1"` があるときだけ入れる）。描き方・印（D101_MARK）・
+# 並べ直す道は d101-v1 のまま（受信箱と承認の後の表示は、保存した表示の印で見分ける）。足すのは一文だけ
+DISPLAY_D102 = None
+D102_VERSION = "d102-v1"
+D102_TEXT = {"about_conditions": "日にち・場所・人数などの条件が合うかは、AI では確かめられていません。"}
+
+
+def _d102():
+    f = DISPLAY_D102
+    if f is None:
+        return False
+    try:
+        return bool(f())
+    except Exception:  # noqa: BLE001 — 版が読めないときは前のまま
+        return False
+
+
 def is_d101(symbolic_html):
     """保存した記号のままの HTML が d101-v1 の形か（印で見分ける。いまの切り替えには依らない）。"""
     return bool(symbolic_html) and D101_MARK in symbolic_html
@@ -817,6 +835,8 @@ def _d101_about(checked, src, vhp, thp):
     if ask_quote:
         parts.append(f'<div class="ex-ab"><p class="ex-ab-h">{D101_TEXT["about_ask"]}</p><ul class="ex-ask">'
                      f'<li>{ASK_TEXT.format(quote=_t(ask_quote))}</li></ul></div>')
+    if _d102():                                                    # d102-v1（指示書102 §1-4）：条件は AI では確かめていない
+        parts.append(f'<p class="ex-ab-last">{D102_TEXT["about_conditions"]}</p>')
     parts.append(f'<p class="ex-ab-last">{D101_TEXT["about_last"]}</p>')
     return f'{D101_ABOUT}<summary>{D101_TEXT["about"]}</summary><div class="ex-ab-b">{"".join(parts)}</div></details>'
 
@@ -856,7 +876,7 @@ def _render_d101(checked):
     parts.append(_d101_about(checked, src, viewer_has_purposes(checked), checked.get("target_has_purposes", True)))
     parts.append(SUPPLEMENT_BUTTON)
     return (f'<section class="ex-card ex-d101" data-schema="{SCHEMA_VERSION}" data-render="{RENDER_VERSION}" '
-            f'data-display="{D101_VERSION}" data-status="{_e(checked["status"])}">' + "".join(parts) + "</section>")
+            f'data-display="{D102_VERSION if _d102() else D101_VERSION}" data-status="{_e(checked["status"])}">' + "".join(parts) + "</section>")
 
 
 def render_symbolic(card, names=()):
@@ -868,7 +888,7 @@ def render_symbolic(card, names=()):
         return None
     if checked["status"] == "deleted":
         return f'<section class="ex-card" data-status="deleted"><p class="ex-deleted">{DELETED_TEXT}</p></section>'
-    if is_pipeline(checked) and _d101():                       # 表示の規則 d101-v1（指示書101）。無ければ前のまま
+    if is_pipeline(checked) and (_d101() or _d102()):         # 表示の規則 d101-v1（指示書101）・d102-v1（指示書102）。無ければ前のまま
         return _render_d101(checked)
     src = {c["ref"]: c["text"] for c in checked["citations"]}
     # 本体の向き（見る人の目的の側）と逆の向き（⑥）を印で囲む。画面3 は、保存したこの HTML を印で切り分けて並べ直す

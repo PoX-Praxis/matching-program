@@ -39,6 +39,7 @@ if _SCRIPTS not in sys.path:
 import explain_queue as Q  # noqa: E402
 import explanation as X  # noqa: E402
 import explanation_store as S  # noqa: E402
+from explain_pipeline import pc_endpoint as PE  # noqa: E402
 
 def _negated(text):
     """否定の句の見分け（指示書85 §2-7）。説明の流れの部品と同じ検出（照合の表 §1 の関門「否定」）を、表示の側に渡す。"""
@@ -75,10 +76,20 @@ def _display_d101():
 
 X.DISPLAY_D101 = _display_d101
 
+
+def _display_d102():
+    """いまの版の設定に、表示の規則 d102-v1（指示書102）があるか。表示の側の d102-v1 が使う（無ければ前のまま）。"""
+    from explain_pipeline import runtime as RT
+    return RT.display(runtime()) == "d102-v1"
+
+
+X.DISPLAY_D102 = _display_d102
+
 BACKENDS = ("hf_jobs", "local_http")
 BACKEND_ENV = "POX_EXPLAIN_BACKEND"
 ENDPOINT_ENV, ENDPOINT_KEY_ENV = "POX_EXPLAIN_ENDPOINT", "POX_EXPLAIN_ENDPOINT_KEY"
 HF_TOKEN_ENV, HF_NS_ENV = "POX_HF_TOKEN", "POX_HF_NAMESPACE"
+ACCESS_ID_ENV, ACCESS_SECRET_ENV = "POX_EXPLAIN_ACCESS_ID", "POX_EXPLAIN_ACCESS_SECRET"   # Cloudflare Access の通行証（指示書102 §3-1）
 GPU_ENV = "POX_EXPLAIN_GPU"                                # PC の GPU の名前（版の記録用。local_http のとき）
 INTERVAL_ENV = "POX_EXPLAIN_INTERVAL_HOURS"                # hf_jobs の間隔（既定 24 時間）
 DRAIN_TOKEN_ENV, DRAIN_HEADER, TOKEN_MIN = "POX_EXPLAIN_DRAIN_TOKEN", "X-Explain-Drain-Token", 32
@@ -159,17 +170,36 @@ def startup_check():
         if RT.questions(cfg):
             from explain_pipeline import questions as QS
             QS.sections()
-        PR.template(PR.select_file(cfg["prompts"]["select_sha256"]), cfg["prompts"]["select_sha256"])
+        if RT.is_pc(cfg):                                   # explain-v18（指示書102 §2-1）：文を書く段のプロンプトと規則の版
+            from explain_pipeline import write as WR
+            if RT.write(cfg) not in WR.WRITE_VERSIONS or cfg["prompts"]["select_sha256"] != PR.WRITE_SHA256:
+                raise ValueError("文を書く段の規則の版かプロンプトが違う")
+            WR.template()
+        else:                                               # ほかの版は前のまま（v15〜v17 は書く段のプロンプトを選ぶ段に探して断る）
+            PR.template(PR.select_file(cfg["prompts"]["select_sha256"]), cfg["prompts"]["select_sha256"])
     except Exception as e:  # noqa: BLE001
         raise SystemExit(f"[FATAL] {BACKEND_ENV}={b} ですが、説明の生成の設定が読めません（{type(e).__name__}: {e}）。")
     need = {"hf_jobs": (HF_TOKEN_ENV,), "local_http": (ENDPOINT_ENV, ENDPOINT_KEY_ENV)}[b]
     missing = [n for n in need if not (os.environ.get(n) or "").strip()]
     if missing:
         raise SystemExit(f"[FATAL] {BACKEND_ENV}={b} ですが {', '.join(missing)} が未設定です（Render の環境変数）。")
+    if RT.is_pc(cfg):                                       # explain-v18（指示書102 §3-2）：鍵と通行証の両方がそろうときだけ
+        if b != "local_http":
+            raise SystemExit(f"[FATAL] {RT.version_id(cfg)} は PC に頼む版です（{BACKEND_ENV}=local_http のときだけ）。")
+        why = PE.endpoint_problem(os.environ.get(ENDPOINT_ENV), os.environ.get(ENDPOINT_KEY_ENV),
+                                  os.environ.get(ACCESS_ID_ENV), os.environ.get(ACCESS_SECRET_ENV), key_min=TOKEN_MIN)
+        if why:
+            raise SystemExit(f"[FATAL] {RT.version_id(cfg)} の推論先の形が違います（{START_PROBLEMS[why]}）。")
     return {"backend": b, "version": version_key(cfg)[:20], "cells": cfg["pipeline"]["cells"],
             "jobs": "許可あり" if jobs_permitted() else "許可なし（起動しない）",
             "jobs_per_day": JOBS_PER_DAY, "jobs_per_month": monthly_limit(),
             "drain_route": "開いている" if drain_token_ok(os.environ.get(DRAIN_TOKEN_ENV)) else "閉じている"}
+
+
+START_PROBLEMS = {"endpoint_url": f"{ENDPOINT_ENV} の形",
+                  "endpoint_key": f"{ENDPOINT_KEY_ENV} が無いか 32 文字より短い",
+                  "endpoint_http": "外の口は https だけ（http の外の口は断る）",
+                  "access_token": f"外の口には通行証 {ACCESS_ID_ENV}・{ACCESS_SECRET_ENV} の両方が要る"}
 
 
 def drain_token_ok(value):
@@ -211,10 +241,32 @@ def generation(cfg):
 
 class Context:
     """本番の入力の引き方（app から渡す）。inputs_of(subject) → 人の入力（同意していない・無いなら None）。
-    name_of(subject) → 呼び方（表示名）。"""
+    name_of(subject) → 呼び方（表示名）。
+    いまの版に入力の規則（指示書102 の i102-v1）があれば、その規則で渡さない欄（経験・意志（なぜ）・背景）を外してから返す
+    （流れ・as-of・保存した向きの引き方は、みなこの入力を使う）。規則の無い版は、渡された入力のまま。"""
 
     def __init__(self, inputs_of, name_of):
-        self.inputs_of, self.name_of = inputs_of, name_of
+        self._inputs_of, self.name_of = inputs_of, name_of
+
+    def inputs_of(self, subject):
+        person = self._inputs_of(subject)
+        try:
+            cfg = runtime()
+        except Exception:  # noqa: BLE001 — 版が読めないときは作らない（入力はそのまま返す）
+            return person
+        from explain_pipeline import runtime as RT
+        return RT.used_inputs(person, cfg)
+
+
+def tags(person):
+    """承認時の写しが古くなったかを見るときの、人の入力の内容ハッシュ（渡された入力と、入力の規則で欄を外した入力の両方）。"""
+    from explain_pipeline import runtime as RT
+    if not person:
+        return set()
+    out = {tag(person)}
+    for drop in RT.INPUT_RULES.values():
+        out.add(tag({k: v for k, v in person.items() if k not in drop}))
+    return out
 
 
 # ── 1 組を作る ───────────────────────────────────────────────────────────────────
@@ -248,23 +300,30 @@ def make_pair(a, b, ctx, ep, cfg):
     spec = {"id": Q.pair_key(x, y), "a": px, "b": py, "names": [n for n in (nx, ny) if n],
             "people": {"A": {"name": nx, "tag": tag(px)}, "B": {"name": ny, "tag": tag(py)}}, "generation": generation(cfg)}
     t0 = time.time()
+    pc = RT.is_pc(cfg)                                            # explain-v18（指示書102 §2-2）だけ、文を書く段の設定を渡す
+    if pc and hasattr(ep, "down"):
+        ep.down = None                                            # 組ごとに、届くかを見直す
     out, rec = RN.run_pair(spec, ep, direction_parallel=False, max_tokens=int(cfg["generation"]["max_tokens"]), origin=t0,
                            clock=time.time, cells=RT.cells(cfg), label_sha=cfg["prompts"]["label_sha256"],
                            select_sha=cfg["prompts"]["select_sha256"], bound_for_no_purpose=RT.bound_for_no_purpose(cfg),
                            strip_label_words=RT.strip_label_words(cfg), guards=RT.guards(cfg), label_batch=RT.label_batch(cfg),
                            questions=RT.questions(cfg) or False, question_max_tokens=RT.question_max_tokens(cfg),
-                           question_effort=RT.question_reasoning_effort(cfg))
+                           question_effort=RT.question_reasoning_effort(cfg),
+                           **({"write": RT.write(cfg), "write_max_tokens": RT.write_max_tokens(cfg)} if pc else {}))
     errors = [q["error"] for q in rec["requests"] if q["error"]]
     if errors:
-        return {"status": "pending", "reason": errors[0]}          # 推論先に届かない・切れた：予定に残す
+        down = getattr(ep, "down", None) if pc else None          # PC に届かない種類（http_401・timeout など。文は入らない）
+        return {"status": "pending", "reason": f"{errors[0]}:{down}" if down else errors[0]}   # 届かない・切れた：予定に残す
     bad = [p for p, st in (rec["counts"].get("label_batches") or {}).items() if not st["ok"]]
     if bad:                                                       # ラベル v0.4 の小分けが崩れた向きがある（指示書90）：作らない
         return {"status": "failed", "reason": "label_batch"}
     qbad = [p for p, ok in ((rec["counts"].get("questions") or {}).get("directions_ok") or {}).items() if not ok]
     if qbad:                                                      # 質問の方式で形の失敗が 1 割を超えた向きがある（指示書91 §4-4）：作らない
         return {"status": "failed", "reason": "questions"}
+    written = {c["call"]: {"text": c.get("raw"), "reasoning": None}                # 文を書く段の答え（呼び出しの番号ごと）
+               for res in (out.get("write") or {}).values() for p in res for c in p.get("chosen") or [] if c.get("call")}
     for q in rec["requests"]:                                     # JSON の部分と考える部分のトークン（時間を測った後に数える）
-        src = out["label" if q["stage"] == "label" else "select"][q["id"]]
+        src = written.get(q["id"], {}) if q["stage"] == "write" else out["label" if q["stage"] == "label" else "select"][q["id"]]
         for key, part in (("content_tokens", "text"), ("reasoning_tokens_counted", "reasoning")):
             try:
                 q[key] = ep.count_tokens(src[part]) if src.get(part) else 0
@@ -276,7 +335,9 @@ def make_pair(a, b, ctx, ep, cfg):
 
 
 def store(res, cfg, version_record, db_path="pox.db"):
-    """作ったカード 2 枚を、向きのレコード 2 つにして保存する（source='generated'・版の鍵 p81:…）。"""
+    """作ったカード 2 枚を、向きのレコード 2 つにして保存する（source='generated'・版の鍵 p81:…）。
+    explain-v18 は、保存の後に同じ向きの前の入力・前の版の生成した説明を消す（申請・承認の写し explanation_renders は触らない）。"""
+    from explain_pipeline import runtime as RT
     x, y = res["order"]
     vk = version_key(cfg)
     for viewer, target in ((x, y), (y, x)):
@@ -287,6 +348,8 @@ def store(res, cfg, version_record, db_path="pox.db"):
                 "statuses": statuses(card), "signature": sig}
         gk = hashlib.sha256(_canon({"dir": [viewer, target], "as_of": fwd["as_of"], "v": vk}).encode("utf-8")).hexdigest()
         S.save_generated(viewer, target, fwd, gk, vk, meta, need_has_purposes=has_purposes(res["people"][viewer]), db_path=db_path)
+        if RT.is_pc(cfg):                                         # explain-v18（指示書102 §2-7）：同じ向きの前の入力・前の版の説明を消す
+            S.delete_older_generated(viewer, target, S.as_of_digest(fwd), db_path=db_path)
 
 
 def stored_meta(viewer, target, ctx, cfg, db_path="pox.db"):
@@ -336,16 +399,18 @@ def allowed(a, b, db_path="pox.db"):
     return bool(a and b and a != b and frozenset((a, b)) in S.allowlist(db_path))
 
 
-def enqueue_pair(a, b, db_path="pox.db"):
-    """組を 1 つ積む。許可リストに無い組は積まない（None）。戻り値は Q.enqueue と同じ（queued・again・same）。"""
+def enqueue_pair(a, b, db_path="pox.db", release=False):
+    """組を 1 つ積む。許可リストに無い組は積まない（None）。戻り値は Q.enqueue と同じ（queued・again・same・held）。
+    続けて失敗して止めた組（held）は、release（運営の口）のときだけ積み直す。"""
     if not allowed(a, b, db_path):
         return None
-    return Q.enqueue(*sorted((a, b)), db_path=db_path)
+    r = Q.enqueue(*sorted((a, b)), db_path=db_path, release=release)
+    return None if r == "held" else r
 
 
 def enqueue_allowlist(db_path="pox.db"):
-    """許可リストの組をぜんぶ積む（運営の口の enqueue）。積んだ組の数。"""
-    return sum(1 for pair in S.allowlist(db_path) if enqueue_pair(*sorted(pair), db_path=db_path))
+    """許可リストの組をぜんぶ積む（運営の口の enqueue。続けて失敗して止めた組も積み直す）。積んだ組の数。"""
+    return sum(1 for pair in S.allowlist(db_path) if enqueue_pair(*sorted(pair), db_path=db_path, release=True))
 
 
 def needs_making(a, b, ctx, db_path="pox.db"):
@@ -393,6 +458,8 @@ def _items(verify, db_path):
 
 
 def _run_items(items, ctx, ep, cfg, b, gpu, extra, verify, db_path):
+    from explain_pipeline import runtime as RT
+    pc = RT.pc(cfg)                                                       # explain-v18（指示書102 §2-3・5）だけ
     made, results = 0, []
     for it in items:
         k = it["pair_key"]
@@ -413,9 +480,14 @@ def _run_items(items, ctx, ep, cfg, b, gpu, extra, verify, db_path):
             made += 1
             digest = hashlib.sha256("".join(tag(p) for p in res["people"].values()).encode("utf-8")).hexdigest()[:40]
             Q.finish(k, "done", inputs_digest=digest, record=res["record"], db_path=db_path)
+        elif pc and res["status"] in ("pending", "failed"):              # 続けて失敗した数を数え、上限で自動のくり返しを止める
+            st = Q.finish_failed(k, res["status"], res.get("reason"), pc["max_failures"], db_path=db_path)
+            res = {**res, "status": st}
         else:
             Q.finish(k, res["status"], reason=res.get("reason"), db_path=db_path)
         results.append({"pair_key": k, "status": res["status"], **({"reason": res["reason"]} if res.get("reason") else {})})
+        if pc and res["status"] != "done" and str(res.get("reason") or "").startswith(PE.Unreachable.__name__):
+            break                                                         # PC に届かない：残りの組は触らずに予定に残す
     return made, results
 
 
@@ -429,7 +501,7 @@ def drain(ctx, db_path="pox.db", verify=False, backend_name=None, session_factor
         b = backend_name or backend()
         if not b:
             return {"backend": "off"}
-        Q.reset_stale(db_path=db_path)
+        Q.reset_stale(minutes=_stale_minutes(), db_path=db_path)
         items = _items(verify, db_path)
         keep = []                                       # 入力の無い人がいる組は作れない：ジョブを起こす前に外す
         for it in items:
@@ -448,14 +520,27 @@ def drain(ctx, db_path="pox.db", verify=False, backend_name=None, session_factor
         ka = _KeepAlive(keepalive) if keepalive else None
         try:
             if b == "local_http":
-                ep = endpoint or EP.from_runtime(cfg, os.environ.get(ENDPOINT_ENV, ""), os.environ.get(ENDPOINT_KEY_ENV))
+                from explain_pipeline import runtime as RT
+                if RT.is_pc(cfg):                                           # explain-v18（指示書102）：鍵と通行証がそろうときだけ送る
+                    why = PE.endpoint_problem(os.environ.get(ENDPOINT_ENV), os.environ.get(ENDPOINT_KEY_ENV),
+                                              os.environ.get(ACCESS_ID_ENV), os.environ.get(ACCESS_SECRET_ENV), key_min=TOKEN_MIN)
+                    if why and endpoint is None:
+                        rec.update(made=0, reason=why)                      # 1 回も送らない（起動の確かめと同じ決まり）
+                        return rec
+                    ep = endpoint or PE.from_env(cfg)
+                else:
+                    ep = endpoint or EP.from_runtime(cfg, os.environ.get(ENDPOINT_ENV, ""), os.environ.get(ENDPOINT_KEY_ENV))
                 if not ep.healthy():
                     rec.update(made=0, reason="endpoint_down")             # PC が止まっている：予定に残す（戻ったら作る）
                     return rec
-                from explain_pipeline import runtime as RT
                 if RT.is_vllm(cfg) and EP.engine_version(ep) != str(cfg["engine"]["version"]):
                     rec.update(made=0, reason="engine_mismatch")           # 版のエンジン（vLLM の版）と違う推論先では作らない
                     return rec
+                if RT.is_pc(cfg):
+                    bad = PE.check_engine(ep, cfg)                          # モデルのファイル・文脈の長さ・同時の数・エンジンの版
+                    if bad:
+                        rec.update(made=0, reason="engine_mismatch", mismatch=bad)   # 違えば作らず、予定に残す
+                        return rec
                 made, results = _run_items(items, ctx, ep, cfg, b, os.environ.get(GPU_ENV) or None, None, verify, db_path)
             else:
                 gate = launch_gate(db_path)                                 # 費用のかかるジョブは、KAORU の許可と上限の中でだけ
@@ -487,6 +572,26 @@ def drain(ctx, db_path="pox.db", verify=False, backend_name=None, session_factor
                 Q.finish_batch(bid, rec["pairs"], rec.get("made", 0), {k: v for k, v in rec.items() if k != "results"}, db_path=db_path)
     finally:
         _LOCK.release()
+
+
+def _stale_minutes():
+    """途中で止まった組を予定に戻すまでの分（explain-v18 は [pc] stale_minutes の 30 分。ほかの版は前のまま 90 分）。"""
+    try:
+        from explain_pipeline import runtime as RT
+        pc = RT.pc(runtime())
+    except Exception:  # noqa: BLE001
+        pc = None
+    return pc["stale_minutes"] if pc else 90
+
+
+def failure_status(db_path="pox.db"):
+    """運営の口の数（指示書102 §2-5）：続けて失敗して自動のくり返しを止めた組の数など。PC に頼む版のときだけ（ほかは None）。番号・文は出さない。"""
+    try:
+        from explain_pipeline import runtime as RT
+        pc = RT.pc(runtime())
+    except Exception:  # noqa: BLE001
+        pc = None
+    return {**Q.failure_counts(db_path=db_path), "max_failures": pc["max_failures"]} if pc else None
 
 
 JOB_RECORD = ("job_id", "flavor", "stage", "t_running", "startup_seconds", "startup_after_running", "seconds", "cost_usd_est",

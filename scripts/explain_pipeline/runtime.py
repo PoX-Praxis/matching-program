@@ -31,7 +31,8 @@ VERSIONS = {"explain-v06": os.path.join(_ROOT, "config", "explain_v06.toml"), "p
             "explain-v14": os.path.join(_ROOT, "config", "explain_v14.toml"),           # 指示書97（質問 v0.3・規則 q95-v3＝M5・M6・渡す言葉。既定ではない）
             "explain-v15": os.path.join(_ROOT, "config", "explain_v15.toml"),          # 指示書99（段4 は v14 のまま・文を書く段 w99-v1。既定ではない）
             "explain-v16": os.path.join(_ROOT, "config", "explain_v16.toml"),           # 指示書100（v15 ＋ 書く段 w100-v1・表示 d100-v1。既定ではない）
-            "explain-v17": os.path.join(_ROOT, "config", "explain_v17.toml")}           # 指示書101（v16 の表示を d101-v1 に。既定ではない）
+            "explain-v17": os.path.join(_ROOT, "config", "explain_v17.toml"),           # 指示書101（v16 の表示を d101-v1 に。既定ではない）
+            "explain-v18": os.path.join(_ROOT, "config", "explain_v18.toml")}           # 指示書102（PC の Nemotron に頼む・入力 i102-v1・表示 d102-v1。既定ではない）
 EFFORTS = ("low", "medium", "high")                                     # reasoning_effort の値
 PLACEMENT_ENV = {"n_gpu_layers": "POX_EXPLAIN_N_GPU_LAYERS", "n_cpu_moe": "POX_EXPLAIN_N_CPU_MOE"}
 CELLS_ENV = "EXPLAIN_CELLS"
@@ -40,6 +41,15 @@ STRIP_ENV = "EXPLAIN_STRIP_LABEL_WORDS"         # ① からラベルの語を�
 REQUIRED = {"model": ("repo", "revision", "file", "sha256"), "engine": ("commit", "image", "port"),
             "generation": ("temperature", "top_p", "seed", "reasoning_effort", "max_tokens", "ctx_size", "parallel"),
             "placement": ("n_gpu_layers", "n_cpu_moe"), "prompts": ("label_sha256", "select_sha256"), "pipeline": ("cells",)}
+# 指示書102：PC の llama-server（Nemotron）に頼む版（[version] kind = "pc-llamacpp"）。生成の設定は試しと同じ項目（考える深さは無い）
+PC_KIND = "pc-llamacpp"
+PC_GENERATION = ("temperature", "top_k", "top_p", "min_p", "seed", "repeat_penalty", "enable_thinking", "cache_prompt", "response_format",
+                 "max_tokens", "ctx_size", "parallel")
+REQUIRED_PC = {"version": ("id", "kind"), "model": ("name", "repo", "revision", "file", "sha256"), "engine": ("name", "commit", "build", "image", "port"),
+               "generation": PC_GENERATION, "server": ("batch_size", "ubatch_size", "n_gpu_layers", "flash_attn", "extra", "closed"),
+               "prompts": ("label_sha256", "select_sha256"), "pipeline": ("cells", "inputs"),
+               "pc": ("call_timeout_seconds", "stale_minutes", "max_failures")}
+INPUT_RULES = {"i102-v1": ("supporting_material",)}   # 入力の規則（指示書102 §1-3）：渡さない欄（経験・意志（なぜ）・背景）
 REQUIRED_VLLM = {"version": ("id",), "model": ("repo", "revision"),
                  "engine": ("version", "image", "port", "batch_invariant", "prefix_caching", "max_num_seqs", "max_model_len"),
                  "generation": REQUIRED["generation"], "prompts": REQUIRED["prompts"], "pipeline": ("cells",)}
@@ -58,6 +68,11 @@ def is_vllm(cfg):
     return str(cfg["engine"].get("name", "llama.cpp")).lower() == "vllm"
 
 
+def is_pc(cfg):
+    """本番の流れが PC の llama-server（Nemotron）に頼む版か（指示書102・explain-v18）。"""
+    return (cfg.get("version") or {}).get("kind") == PC_KIND
+
+
 def file_sha256(path=PATH):
     with open(path, "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()
@@ -71,7 +86,7 @@ def load(path=None, env=None, version=None):
     with open(path, "rb") as f:
         cfg = tomllib.load(f)
     cfg.setdefault("version", {}).setdefault("id", "p81")
-    for sec, keys in (REQUIRED_VLLM if is_vllm(cfg) else REQUIRED).items():
+    for sec, keys in (REQUIRED_PC if is_pc(cfg) else REQUIRED_VLLM if is_vllm(cfg) else REQUIRED).items():
         miss = [k for k in keys if k not in (cfg.get(sec) or {})]
         if miss:
             raise ValueError(f"設定に無い項目: [{sec}] {', '.join(miss)}")
@@ -94,6 +109,9 @@ def load(path=None, env=None, version=None):
     questions(cfg)                                                      # 質問の方式の設定が合うか（指示書91。合わなければ ValueError）
     write(cfg)                                                          # 文を書く段の設定が合うか（指示書99。合わなければ ValueError）
     display(cfg)                                                        # 表示の規則（指示書100。合わなければ ValueError）
+    inputs(cfg)                                                         # 入力の規則（指示書102。合わなければ ValueError）
+    if is_pc(cfg):
+        pc(cfg)
     cfg["_path_sha256"] = file_sha256(path)
     return cfg
 
@@ -159,18 +177,54 @@ def write(cfg):
     return v
 
 
-DISPLAYS = ("d100-v1", "d101-v1")
+DISPLAYS = ("d100-v1", "d101-v1", "d102-v1")
 
 
 def display(cfg):
-    """表示の規則（指示書100 §1-2・指示書101・`[pipeline] display`）。無ければ None（表示は前のまま・鍵も前と同じ）。
-    d100-v1（explain-v16）・d101-v1（explain-v17）は文を書く段の版（w100-v1）と一緒のときだけ。合わなければ ValueError。"""
+    """表示の規則（指示書100 §1-2・指示書101・指示書102・`[pipeline] display`）。無ければ None（表示は前のまま・鍵も前と同じ）。
+    d100-v1（explain-v16）・d101-v1（explain-v17）・d102-v1（explain-v18）は文を書く段の版（w100-v1）と一緒のときだけ。合わなければ ValueError。"""
     v = str(cfg["pipeline"].get("display") or "").strip() or None
     if v and v not in DISPLAYS:
         raise ValueError("知らない表示の規則の版")
     if v and write(cfg) != "w100-v1":
         raise ValueError(f"表示の規則 {v} は、文を書く段の規則 w100-v1 と一緒のときだけ")
     return v
+
+
+def inputs(cfg):
+    """入力の規則（指示書102 §1-3・`[pipeline] inputs`）。無ければ None（入力は前のまま・鍵も前と同じ）。
+    i102-v1：経験・意志（なぜ）・背景（supporting_material）を渡さない。PC に頼む版（is_pc）のときだけ。合わなければ ValueError。"""
+    v = str(cfg["pipeline"].get("inputs") or "").strip() or None
+    if v and v not in INPUT_RULES:
+        raise ValueError("知らない入力の規則の版")
+    if bool(v) != is_pc(cfg):
+        raise ValueError("入力の規則は、PC に頼む版（[version] kind）のときだけ・PC に頼む版には要る")
+    return v
+
+
+def used_inputs(person, cfg):
+    """人の入力から、版の入力の規則で渡さない欄を除いた写し（規則が無ければ、そのまま同じものを返す）。"""
+    v = inputs(cfg)
+    if not v or not isinstance(person, dict):
+        return person
+    drop = INPUT_RULES[v]
+    return {k: x for k, x in person.items() if k not in drop}
+
+
+def pc(cfg):
+    """PC に頼むときの決まり（指示書102 §2-3・5・6・`[pc]`）：{"call_timeout_seconds", "stale_minutes", "max_failures"}。PC に頼む版でなければ None。
+    PC に頼む版は、質問の方式・文を書く段・答えの形は JSON スキーマ・同時 1 のときだけ。合わなければ ValueError。"""
+    if not is_pc(cfg):
+        return None
+    p = {k: int(cfg["pc"][k]) for k in REQUIRED_PC["pc"]}
+    if not (0 < p["call_timeout_seconds"] <= 120 and 0 < p["stale_minutes"] and 0 < p["max_failures"]):
+        raise ValueError("PC に頼むときの決まりの値が違う")
+    g = cfg["generation"]
+    if str(g["response_format"]) != "json_schema" or bool(g["cache_prompt"]) or bool(g["enable_thinking"]):
+        raise ValueError("PC に頼む版の生成の設定が違う（答えの形は JSON スキーマ・cache_prompt なし・考える機能を切る）")
+    if not questions(cfg) or not write(cfg) or str(cfg["engine"]["name"]) != "llama.cpp":
+        raise ValueError("PC に頼む版は、質問の方式・文を書く段・llama.cpp のときだけ")
+    return p
 
 
 def write_max_tokens(cfg):
@@ -229,6 +283,8 @@ def _strip_part(cfg):
         out["write"] = [write(cfg), WR.SCHEMA_SHA256, write_max_tokens(cfg)]
     if display(cfg):                                                   # 表示の規則（指示書100）。無い版の鍵は前と同じ
         out["display"] = display(cfg)
+    if inputs(cfg):                                                    # 入力の規則（指示書102）。無い版の鍵は前と同じ
+        out["inputs"] = inputs(cfg)
     return out
 
 
@@ -266,6 +322,8 @@ def server_args(cfg, model_path, host="0.0.0.0", port=None):
 
 def decoding(cfg):
     g = cfg["generation"]
+    if is_pc(cfg):                                                     # 指示書102：試しと同じ生成の設定（考える深さは無い）
+        return {k: g[k] for k in PC_GENERATION}
     return {"temperature": g["temperature"], "top_p": g["top_p"], "seed": g["seed"], "reasoning_effort": g["reasoning_effort"],
             "max_tokens": g["max_tokens"], "ctx_size": g["ctx_size"], "parallel": g["parallel"]}
 
@@ -282,6 +340,13 @@ def version_key(cfg, schema_version=None, relation_rule_version=None):
     """説明の版の鍵。モデル・エンジン・入れ物・生成の設定・プロンプト・切る候補・カードの版。置き場所と推論先は入れない。
     vLLM の版は版の名前（explain-v06・explain-v07）で、p81 は「p81:」で始まる。"""
     m, e = cfg["model"], cfg["engine"]
+    if is_pc(cfg):                                                     # 指示書102：モデルのファイル・エンジン（commit・build・入れ物）・生成の設定・入力の規則
+        return f"{version_id(cfg)}:" + _canon({"model": [m["repo"], m["revision"], m["file"], m["sha256"]],
+                                         "engine": ["llama.cpp", e["commit"], int(e["build"]), image_digest(cfg)],
+                                         "generation": decoding(cfg),
+                                         "prompts": [cfg["prompts"]["label_sha256"], cfg["prompts"]["select_sha256"]],
+                                         "cells": cfg["pipeline"]["cells"], "bound": bound_for_no_purpose(cfg),
+                                         "card": [schema_version, relation_rule_version], **_strip_part(cfg)})
     if is_vllm(cfg):
         return f"{version_id(cfg)}:" + _canon({"model": [m["repo"], m["revision"]],
                                          "engine": ["vllm", e["version"], image_digest(cfg), bool(e["batch_invariant"]),
@@ -331,6 +396,7 @@ def version_record(cfg, backend, gpu=None, code_commit=None, extra=None):
            **({"questions": _questions_record(cfg)} if questions(cfg) else {}),
            **({"write": _write_record(cfg)} if write(cfg) else {}),
            **({"display": display(cfg)} if display(cfg) else {}),
+           **({"inputs": inputs(cfg)} if inputs(cfg) else {}),
            "backend": backend, "config_sha256": cfg.get("_path_sha256"),
            "code_commit": code_commit, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     rec.update(extra or {})

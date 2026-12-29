@@ -1,0 +1,77 @@
+# 説明の生成の版 explain-v18（指示書102）。本番の流れ（src/explain_service.py）が、トンネルを通って KAORU の PC の AI に頼む版。
+# explain-v17 との違いは次の 4 つだけ（どれも版の鍵に入る）：
+#   1 モデルとエンジン：NVIDIA Nemotron Nano 9B v2 Japanese（Q4_K_M・ファイルの sha256）・llama.cpp（commit・入れ物の digest）。
+#     値は scripts/experiments/t88_nemotron_pc/config.toml と同じ
+#   2 生成の設定：試し（8〜10 回目）で使ったもの。温度 0・top_k 1・top_p 1・min_p 0・seed 0・繰り返しの罰なし・考える機能を切る・
+#     cache_prompt なし・答えの形は JSON スキーマ・質問の上限 1,000・文を書く段の上限 300
+#   3 入力の規則 i102-v1：経験・意志（なぜ）・背景（supporting_material）を渡さない（この版だけ）
+#   4 表示の規則 d102-v1：d101-v1 ＋「この説明について」の中の一文（条件が合うかは AI では確かめられていない）
+# 質問（v0.3・規則 q95-v3）・確かめ g89-v1・文を書く段（w100-v1）・画面の形は explain-v17 と同じ。
+# 本番の既定ではない（既定は explain-v07）。POX_EXPLAIN_VERSION=explain-v18 で選ぶ。推論先は local_http だけ（hf_jobs は起動の確かめで断る）。
+# PC の道具（deploy/local_explain/explain_ai.py）も、このファイルの [model]・[engine]・[generation]・[server] で起動する。
+
+[version]
+id = "explain-v18"
+kind = "pc-llamacpp"          # 本番の流れが PC の llama-server に頼む版（送る中身は t88_endpoint.NemotronWriteEndpoint と同じ）
+
+[model]
+name = "NVIDIA Nemotron Nano 9B v2 Japanese"                       # 送る中身の "model"（試しと同じ文字）
+repo = "nvidia/NVIDIA-Nemotron-Nano-9B-v2-Japanese"
+revision = "3979dd16634988c34cc3bd911583c51e6a731d10"              # 報告76
+file = "nemotron-9b-ja-Q4_K_M.gguf"
+sha256 = "c6c8c69a363798f2bd0d40dcd68d6ea407d6abfa456f00b02d7e1cee11eed9ec"
+bytes = 6525626880
+quant = "Q4_K_M"
+
+[engine]
+name = "llama.cpp"
+commit = "b1b770d90d94cad9e9ea5b993bdbc383a522fb28"
+build = 12359
+image = "ghcr.io/ggml-org/llama.cpp@sha256:a8cf841eef4e9d6ea28bb4d88eea1004032a2bf0d1302bff7b8d2100e801ed16"
+port = 8080                   # 入れ物の中の口（PC の 127.0.0.1 の口は deploy/local_explain の .env で決める）
+
+[generation]
+# 試し（scripts/experiments/t88_nemotron_pc/config.toml の [generation]）と同じ値・同じ書き方（送る JSON が一字同じになるように）
+temperature = 0.0
+top_k = 1
+top_p = 1.0
+min_p = 0.0
+seed = 0
+repeat_penalty = 1.0
+enable_thinking = false
+cache_prompt = false
+response_format = "json_schema"
+max_tokens = 1000             # 質問の段の 1 回の上限（8〜10 回目と同じ）。文を書く段は [pipeline] write_max_tokens（300）
+ctx_size = 16384
+parallel = 1
+
+[server]
+# PC の llama-server の起動の設定（試しの 6〜10 回目＝start_server.py --t95 と同じ）。版の鍵には入らない（文脈の長さと同時の数は [generation]）
+batch_size = 512
+ubatch_size = 256
+n_gpu_layers = 99             # PC の .env の POX_EXPLAIN_N_GPU_LAYERS で替えてよい（置き場所）
+flash_attn = "off"
+extra = ["--cache-ram", "0", "--ctx-checkpoints", "0"]
+closed = ["--no-webui", "--no-slots"]   # 説明に要らない口を閉じる（Web の画面・slots。metrics・props の書き換え・tools などは最初から閉じている）
+
+[prompts]
+label_sha256 = "d0955de90721a68ba0e04b8c661fa730cdc7de4dde9d245ba092ca717d68f97d"    # 質問 v0.3（explain-v17 と同じ）
+select_sha256 = "433251ef6c569f1d6b844936a3ea1406392f5956ca3a51daf1a6ceb4b7060620"   # 文を書く段 v0.1（explain-v17 と同じ）
+
+[pipeline]
+cells = "A"
+bound_for_no_purpose = false
+strip_label_words = true
+guards = "g89-v1"
+question_max_tokens = 1000    # 質問の段の上限（試しと同じ。explain-v17 は 4,000）
+questions = "q95-v3"
+write = "w100-v1"
+write_max_tokens = 300
+display = "d102-v1"           # 表示の規則（d101-v1 ＋「この説明について」の一文）
+inputs = "i102-v1"            # 入力の規則：経験・意志（なぜ）・背景（supporting_material）を渡さない
+
+[pc]
+# 本番の側が PC に頼むときの決まり（版の鍵には入らない）
+call_timeout_seconds = 90     # 1 回の呼び出しの待ち時間の上限（トンネルの側で先に切れることがあるため）。切れたら予定に戻す
+stale_minutes = 30            # 作っている途中で止まった組を予定に戻すまでの時間（ほかの版は 90 分）
+max_failures = 5              # 同じ組で続けて失敗したら、それ以上自動でくり返さない（運営の口の数に出す）

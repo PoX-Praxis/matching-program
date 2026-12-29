@@ -215,6 +215,13 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 流れ（v18 だけ）：続けて 5 回失敗で held（`Q.finish_failed`・運営の口 status の failures・enqueue で積み直す）・止まった組は 30 分で戻す・保存の後に同じ向きの古い生成した説明を消す（`S.delete_older_generated`。renders は触らない）
   - PC の道具 `deploy/local_explain/`（`explain_ai.py` start・stop・status・copy-key・入れ物 pox-explain・127.0.0.1:8090・鍵は .env／`run_t102.py` check・step2・step3b・step3c・count-t100・出力 `local/t102/`／README 1 ページ）。照合の AI は .env の POX_MATCH_AI_HEALTH があるときだけ見る。テスト 733〜750・偽の AI `tests/t102_fake.py`
   - §3b との違い：申請・承認の写しは更新しても残る・退会の口はアプリに無い（運営の `scripts/explanation_delete.py`）。口を絞るのは Cloudflare の path の決まり（順3-a）
+- [ ] 指示書103 と追補1（ポリシー 2026-12・押したときだけ同意・同意するまで PC に送らない・外の AI の道を消す・説明は v18 だけ）は報告して止まった（`docs/reports/103.md`・PR #256）。マージは KAORU。決定ログ（103 §6・追補1 §7）はオペレーションのトークが書く
+  - `TERMS_VERSION = "2026-12"`。初回のログインは subject.created だけ。同意していない人はログインの後に一度だけ `/policy-update`（初めての人は §1-5・前の版の人は §1-4）。「同意する」（`/api/my/policy_consent`）だけが terms.accepted を書く
+  - PC に文を送る門は `_pc_send_allowed`（いまの版の同意）の 1 つ。3 つのジョブ（`_v4_async_job`・`_v5_sentence_job`・`_state_slot_job`）の入口。止めたら表 `pc_send_waiting`（文は入れない）に印、同意で `_pc_catch_up`。登録の確定は同意を照合の計算より先に記録する。編集の保存・いまある数値での照合・申し出・承認は止めない
+  - 外の AI：`POST /match` を消した・`/v4/match` で移行しない・必要像の無い再試行は 409（登録のやり直しへ）・`necessity_gen`・`connection_layer`・`matching_engine_live` から外の AI の関数と仮の必要像を消した（テストの部品は `tests/necessity_fake.py`）・`render.yaml` と案内から鍵を消した
+  - 説明の門は `explain_service.policy_problem()`（off・config・version・backend）。作るのは PC の版で supporting_material を外す版（explain-v18）＋ local_http だけ。ほかは積まない・送らない・運営の口に理由の種類。`scripts/` と v06〜v17 は変えていない
+  - 文は privacy・policy_update・login・トップ。直しの組と §1 の文は `tests/t103_policy.py`。noindex は `/u/`・`/profile/`・`/api/profile/`・`/api/timeline/`。テスト 751〜765
+  - 三人目の前に決めること（追補1 §6）：プロフィールをログインした人だけにするか・時点の記録とアカウントを消す道具
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

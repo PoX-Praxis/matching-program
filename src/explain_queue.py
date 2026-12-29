@@ -2,7 +2,9 @@
 
 - 登録・更新で、作る組（許可リストの組だけ）を積む。同じ組は 1 行にまとめる
 - 作っている途中にどちらかが更新したら、終わった後に 1 回だけ作り直す（again）
-- 作れなかった（推論先が止まっていた）組は、予定に残す（pending に戻す）"""
+- 作れなかった（推論先が止まっていた）組は、予定に残す（pending に戻す）
+- PC に頼む版（指示書102・explain-v18）：同じ組で続けて失敗した数を record_json の consecutive_failures に数え、上限で
+  自動のくり返しを止める（failed・reason held）。運営の口の enqueue で戻す（release）"""
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -47,6 +49,8 @@ LAUNCH_DDL = """CREATE TABLE IF NOT EXISTS explanation_job_launches (
 DDL = (QUEUE_DDL, BATCH_DDL, LAUNCH_DDL)
 JST = timezone(timedelta(hours=9))
 STATUSES = ("pending", "running", "done", "failed", "skipped")
+HELD = "held"                                 # 続けて失敗して、自動のくり返しを止めた組の reason（指示書102 §2-5）
+FAILS_KEY = "consecutive_failures"
 
 
 def _now():
@@ -71,20 +75,25 @@ def ordered(a, b):
     return tuple(sorted((a, b)))
 
 
-def enqueue(a, b, db_path="pox.db"):
-    """組を積む。作っている途中なら、終わった後に 1 回だけ作り直す印を付ける。戻り値: "queued"・"again"・"same"。"""
+def enqueue(a, b, db_path="pox.db", release=False):
+    """組を積む。作っている途中なら、終わった後に 1 回だけ作り直す印を付ける。戻り値: "queued"・"again"・"same"・"held"。
+    続けて失敗して止めた組（held。指示書102）は、release（運営の口の enqueue）のときだけ積み直す（数も 0 に戻す）。"""
     if not a or not b or a == b:
         return None
     k = pair_key(a, b)
     x, y = ordered(a, b)
     now = _now()
     with _connect(db_path) as con:
-        r = con.execute("SELECT status FROM explanation_queue WHERE pair_key=%s", (k,)).fetchone()
+        r = con.execute("SELECT status, reason FROM explanation_queue WHERE pair_key=%s", (k,)).fetchone()
         if r and r[0] == "running":
             con.execute("UPDATE explanation_queue SET again=1 WHERE pair_key=%s", (k,))
             return "again"
         if r and r[0] == "pending":
             return "same"
+        if r and r[0] == "failed" and r[1] == HELD:
+            if not release:
+                return "held"
+            con.execute("UPDATE explanation_queue SET record_json=NULL WHERE pair_key=%s", (k,))
         if r:
             con.execute("UPDATE explanation_queue SET status='pending', requested_at=%s, again=0, reason=NULL WHERE pair_key=%s", (now, k))
         else:
@@ -124,6 +133,45 @@ def finish(k, status, reason=None, inputs_digest=None, record=None, db_path="pox
                     "WHERE pair_key=%s", (final, _now(), reason, inputs_digest,
                                          json.dumps(record, ensure_ascii=False, sort_keys=True) if record is not None else None, k))
     return final
+
+
+def finish_failed(k, status, reason, max_failures, db_path="pox.db"):
+    """PC に頼む版（指示書102 §2-5）の、作れなかった組の終わり（status: pending＝届かない・切れた、failed＝答えの形が崩れた）。
+    続けて失敗した数を 1 足す（record_json の consecutive_failures。作れた回の記録には無いので、作れた後は 0 から数える）。
+    上限に届いたら failed・reason held にして、自動ではくり返さない。届かなければ、pending は予定に残し、failed は failed のまま。
+    途中で更新があった組（again）は、上限の前なら予定に戻す（もう 1 回だけ作る）。戻り値: 最後の状態。文は持たない。"""
+    assert status in ("pending", "failed")
+    with _connect(db_path) as con:
+        r = con.execute("SELECT again, record_json FROM explanation_queue WHERE pair_key=%s", (k,)).fetchone()
+        again = bool(r and r[0])
+        try:
+            prev = json.loads(r[1]) if r and r[1] else {}
+        except ValueError:
+            prev = {}
+        fails = int((prev or {}).get(FAILS_KEY) or 0) + 1
+        if fails >= int(max_failures):
+            final, why = "failed", HELD
+        else:
+            final, why = ("pending" if again else status), reason
+        con.execute("UPDATE explanation_queue SET status=%s, finished_at=%s, again=0, reason=%s, record_json=%s WHERE pair_key=%s",
+                    (final, _now(), why, json.dumps({FAILS_KEY: fails, "last": reason}, ensure_ascii=False, sort_keys=True), k))
+    return final
+
+
+def failure_counts(db_path="pox.db"):
+    """運営の口の数（指示書102 §2-5）：続けて失敗して止めた組の数（held）・失敗が続いている組の数・続けて失敗した数の最大。"""
+    with _connect(db_path) as con:
+        rows = con.execute("SELECT status, reason, record_json FROM explanation_queue WHERE status IN ('pending', 'failed')").fetchall()
+    held = failing = top = 0
+    for st, why, rj in rows:
+        try:
+            n = int((json.loads(rj) if rj else {}).get(FAILS_KEY) or 0)
+        except (ValueError, AttributeError):
+            n = 0
+        held += int(st == "failed" and why == HELD)
+        failing += int(n > 0 and why != HELD)
+        top = max(top, n)
+    return {"held": held, "failing": failing, "max_consecutive_failures": top}
 
 
 def skip(k, reason, db_path="pox.db"):

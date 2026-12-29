@@ -2748,7 +2748,8 @@ def _approved_is_stale(row):
             n_in, o_in = _explain_input(row["from_subject"]), _explain_input(row["to_subject"])
             if not n_in or not o_in:
                 return True
-            return saved["viewer"]["profile"] != _xsv.tag(n_in) or saved["target"]["profile"] != _xsv.tag(o_in)
+            # 入力の規則（指示書102 の i102-v1：経験・意志（なぜ）・背景を渡さない）の版で作った写しもあるので、両方の形で比べる
+            return saved["viewer"]["profile"] not in _xsv.tags(n_in) or saved["target"]["profile"] not in _xsv.tags(o_in)
         n_person, o_person = _explanation_person(row["from_subject"]), _explanation_person(row["to_subject"])
         if not n_person or not o_person:
             return True
@@ -2916,6 +2917,7 @@ def ops_explanations_status():
     return jsonify({"backend": _xsv.backend() or "off", "queue": _xq.counts(db_path=DB),
                     "last_batch": _xq.last_batch_started(_xsv.backend() or "", db_path=DB),
                     "jobs": _xsv.jobs_status(db_path=DB),
+                    **({"failures": _xsv.failure_status(DB)} if _xsv.failure_status(DB) else {}),   # 指示書102 §2-5（explain-v18 だけ）
                     "renders": _xs.render_counts(_xs.allowlist(DB), db_path=DB),
                     "verify": {k: v for k, v in _explain_last_verify.items()}}), 200
 

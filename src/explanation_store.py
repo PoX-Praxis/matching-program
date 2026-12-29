@@ -264,6 +264,18 @@ def save_generated(need_subject, offer_subject, direction, gen_key, version_key,
                      gen_key, version_key, json.dumps(meta, ensure_ascii=False, sort_keys=True)))
 
 
+def delete_older_generated(need_subject, offer_subject, keep_as_of_digest, db_path="pox.db"):
+    """その向きの、生成した説明（source='generated'）のうち、いまの as-of（keep_as_of_digest）でないものを消す（指示書102 §2-7・
+    explain-v18 だけが呼ぶ）。同じ as-of の行は保存で上書き済み（前の版のものも置き換わる）。申請・承認の写し
+    （explanation_renders）・取り込んだ説明（source が generated でないもの）には触らない。消した数を返す。"""
+    with _connect(db_path) as con:
+        n = con.execute("SELECT COUNT(*) FROM explanation_directions WHERE need_subject=%s AND offer_subject=%s "
+                        "AND source='generated' AND as_of_digest<>%s", (need_subject, offer_subject, keep_as_of_digest)).fetchone()[0]
+        con.execute("DELETE FROM explanation_directions WHERE need_subject=%s AND offer_subject=%s AND source='generated' "
+                    "AND as_of_digest<>%s", (need_subject, offer_subject, keep_as_of_digest))
+    return int(n)
+
+
 def generated_direction(need_subject, offer_subject, as_of_dg, db_path="pox.db"):
     """その向きの、いまの as-of の生成したレコード。{"direction", "gen_key", "version_key", "superseded", "meta"} か None。"""
     with _connect(db_path) as con:

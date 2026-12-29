@@ -538,7 +538,7 @@ def test_t698_keys_and_components_same_as_main(tmp_path, monkeypatch):
     import explanation as X
     for v, k in {**KEYS_MAIN, "explain-v12": KEY_V12, "explain-v13": KEY_V13, "explain-v14": KEY_V14}.items():
         assert RT.version_key(RT.load(env={}, version=v), X.SCHEMA_VERSION, X.RELATION_RULE_VERSION) == k
-    assert set(RT.VERSIONS) - {"explain-v15", "explain-v16", "explain-v17"} == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14"}   # v15・v16・v17 は test_t99・test_t100・test_t101
+    assert set(RT.VERSIONS) - {"explain-v15", "explain-v16", "explain-v17", "explain-v18"} == set(KEYS_MAIN) | {"explain-v12", "explain-v13", "explain-v14"}   # v15〜v18 は test_t99〜test_t102
     assert _components(False) == (23, TEMPLATES_MAIN)                                 # 本番の画面のテンプレートは main と同じ（表示は test_t100 の 716）
     before = {k: getattr(X, k) for k in ("render_symbolic", "personalize", "incoming_html", "check", "render", "STATE_TEXT")}
     st = copy.deepcopy(X.STATE_TEXT)

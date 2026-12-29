@@ -399,9 +399,9 @@ def test_t729_v17_version(monkeypatch):
     cfg = RT.load(env={}, version="explain-v17")
     assert RT.load(env={})["version"]["id"] == "explain-v07" and cfg["version"]["id"] == "explain-v17"      # 既定ではない
     assert RT.version_key(cfg, X.SCHEMA_VERSION, X.RELATION_RULE_VERSION) == KEY_V17
-    assert RT.display(cfg) == X.D101_VERSION == "d101-v1" and RT.DISPLAYS == ("d100-v1", "d101-v1")
+    assert RT.display(cfg) == X.D101_VERSION == "d101-v1" and RT.DISPLAYS[:2] == ("d100-v1", "d101-v1")   # d102-v1 は test_t102
     assert RT.version_record(cfg, "local_http")["display"] == "d101-v1"
-    assert set(RT.VERSIONS) == set(KEYS_MAIN) | {f"explain-v1{i}" for i in range(2, 8)}
+    assert set(RT.VERSIONS) - {"explain-v18"} == set(KEYS_MAIN) | {f"explain-v1{i}" for i in range(2, 8)}   # v18 は test_t102
     lines = (lambda v: [x for x in open(RT.VERSIONS[v], encoding="utf-8").read().splitlines() if x.strip() and not x.startswith("#")])
     diff = sorted(set(lines("explain-v17")) ^ set(lines("explain-v16")))
     assert [d.split("=")[0].strip() for d in diff] == ["display", "display", "id", "id"]       # v16 と違うのは版の名前と表示の規則の版だけ

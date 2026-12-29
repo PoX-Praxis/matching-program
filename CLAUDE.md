@@ -209,6 +209,12 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 保存した表示に印 `<!--ex:d101-->`。並べ直す道（画面 3・承認の後）は印で見分ける（印の無い表示は前のまま）。受信の口は d101-v1 の申請だけ layout・screen3 を返し、受信箱は `renderD101` で §3 の形にする。テンプレートに足したものは `/* d101-v1 { */` の塊と 4 か所（`tests/t101_revert.py` で外すと main と同じ）
   - PC の一式：`render_t101.py`（`local/t100/` の 6 組を描き直す・サーバーも AI も使わない・カード・選んだ組・① の文が 11 回目と違えば止まる・`--check`・出力 `local/t101/`）・README「12 回目」・`config.toml` [t101]。テスト 723〜732
   - **r4 は使わない・求めない。** KAORU×PA の画面は `local/` と KAORU の PC だけ。決定ログ（§8）はオペレーションのトークが書く
+- [ ] 指示書102 順1（本番の流れがトンネルを通って PC の AI に頼む・explain-v18）は報告して止まった（`docs/reports/102.md`）。マージと、KAORU が PC で順2・順3 をすることは KAORU
+  - 版 explain-v18（`config/explain_v18.toml`・`[version] kind = "pc-llamacpp"`・鍵 explain-v18:fe029f73…。既定ではない）：Nemotron 9B Q4_K_M・llama.cpp b1b770d・試しと同じ生成の設定・質問の上限 1,000・書く段 300・入力の規則 i102-v1（supporting_material を渡さない・`RT.used_inputs`・`Context.inputs_of`）・表示 d102-v1（d101-v1 ＋「この説明について」の一文・`X.DISPLAY_D102`）。explain-v06〜v17 の鍵・動き・表示とジョブの一式は main と同じ
+  - 推論先 `scripts/explain_pipeline/pc_endpoint.py`（PcHttp。送る中身は NemotronWriteEndpoint と一字同じ・口は 4 つだけ・転送に従わない・90 秒・一度届かなければその組を止める・`check_engine`）。鍵と通行証（POX_EXPLAIN_ACCESS_ID・SECRET → CF-Access-Client-*）がそろわない外の口は起動しない・送らない（`endpoint_problem`）
+  - 流れ（v18 だけ）：続けて 5 回失敗で held（`Q.finish_failed`・運営の口 status の failures・enqueue で積み直す）・止まった組は 30 分で戻す・保存の後に同じ向きの古い生成した説明を消す（`S.delete_older_generated`。renders は触らない）
+  - PC の道具 `deploy/local_explain/`（`explain_ai.py` start・stop・status・copy-key・入れ物 pox-explain・127.0.0.1:8090・鍵は .env／`run_t102.py` check・step2・step3b・step3c・count-t100・出力 `local/t102/`／README 1 ページ）。照合の AI は .env の POX_MATCH_AI_HEALTH があるときだけ見る。テスト 733〜750・偽の AI `tests/t102_fake.py`
+  - §3b との違い：申請・承認の写しは更新しても残る・退会の口はアプリに無い（運営の `scripts/explanation_delete.py`）。口を絞るのは Cloudflare の path の決まり（順3-a）
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

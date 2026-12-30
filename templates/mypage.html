@@ -436,10 +436,11 @@ function renderConnections(vessels, myId, declined) {
 
     let badge, action = "";
     const eo = escHtml(other).replace(/'/g, "\\'");
+    // 日付は日本の時刻（指示書110 §6。前は UTC の日付で、日本の 0〜9 時の成立・終わりが 1 日早く出ていた）
     if (v.is_connected && j.closed_at) {      // 終わった接続（指示書109 §2-3）: 「接続 成立日 〜 終わった日」
-      badge = `<span class="mp-ended">${escHtml(CONN_TEXT.mypage_period)} ${(j.established_at || "").slice(0, 10)} 〜 ${(j.closed_at || "").slice(0, 10)}</span>`;
+      badge = `<span class="mp-ended">${escHtml(CONN_TEXT.mypage_period)} ${PoX.jstYmd(j.established_at)} 〜 ${PoX.jstYmd(j.closed_at)}</span>`;
     } else if (v.is_connected) {
-      badge = `<span class="badge-ok">✅ 接続成立 ${(j.established_at || "").slice(0, 10)}</span>`;
+      badge = `<span class="badge-ok">✅ 接続成立 ${PoX.jstYmd(j.established_at)}</span>`;
     } else if (iApproved && !theyApproved) {
       badge = `<span class="badge-wait">⏳ 申請済み（${escHtml(oname)} の承認待ち）</span>`
             + `<span class="mp-new-exchange" data-other="${escHtml(other)}" style="display:none;margin-left:8px;font-size:12px;color:var(--link)">新しいやり取りがあります</span>`;
@@ -541,11 +542,22 @@ function cancelWithdrawReq(btn) {
 }
 
 async function doWithdrawReq(btn) {
-  const otherId = btn.closest(".mp-wd-box").dataset.other;
+  const wbox = btn.closest(".mp-wd-box");
+  const otherId = wbox.dataset.other;
+  let fail = wbox.querySelector(".mp-wd-fail");
+  if (!fail) {
+    fail = document.createElement("div");
+    fail.className = "mp-wd-fail"; fail.setAttribute("role", "alert"); fail.hidden = true;
+    wbox.appendChild(fail);
+  }
+  PoX.clearFail(fail);
   btn.disabled = true;
   const r = await fetch("/api/connections/withdraw", {method: "POST",
     headers: {"Content-Type": "application/json"}, body: JSON.stringify({ to_id: otherId })}).catch(() => null);
-  if (r && PoX.handle(r)) { btn.disabled = false; return; }
+  if (!r) {             // 指示書110 §6: 届いたか分からない。確認の欄のまま、ボタンの下に文を出す
+    PoX.fail(fail, PoX.T.withdraw_unknown); btn.disabled = false; return;
+  }
+  if (PoX.handle(r)) { btn.disabled = false; return; }
   const withdrawn = r && r.ok ? (await r.json().catch(() => ({}))).withdrawn === true : false;
   if (!withdrawn) {      // 取り下げる前に相手が承認していた：消えたように見せず、もうつながっていると出す
     try {

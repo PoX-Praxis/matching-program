@@ -132,8 +132,16 @@
         <button class="btn btn-msg btn-tap" id="btnWithdrawGo" onclick="doWithdraw(this)">{{ NOTICE_TEXT.withdraw_go }}</button>
         <button class="btn btn-msg btn-tap" onclick="cancelWithdraw()">{{ NOTICE_TEXT.withdraw_cancel }}</button>
       </div>
+      <div id="withdrawFail" role="alert" hidden></div>
     </div>
     <div id="notice"></div>
+    <!-- 指示書110 §2: 申し出の文を書いたまま、ログインが切れたとき（申請のボタンの下） -->
+    <div id="offerFail" role="alert" hidden></div>
+    <!-- 指示書110 §6: 相手との状態を読み込めなかったとき。申請・取り下げ・メッセージ・接続を終えるのボタンは出さない -->
+    <div id="stateFail" role="alert" hidden>
+      <p>{{ FAIL_TEXT.state_failed }}</p>
+      <button type="button" class="pox-fail-act btn-tap" id="btnStateRetry" onclick="refreshConnectState()">{{ FAIL_TEXT.state_retry }}</button>
+    </div>
     <!-- 指示書109 §4-1 の 3・§5: 見送った後・終えた後の［今後は受けない］と、受けないにしている間の文・［解除する］ -->
     <div id="blockLine" style="display:none">
       <span id="blockText"></span>
@@ -157,9 +165,11 @@ const REG_TEXT = {{ REG_TEXT|tojson }};     // 指示書106 の文（src/registr
 const CONN_TEXT = {{ CONN_TEXT|tojson }};   // 指示書109 の文（src/connection_text.py の 1 か所）
 const NOTICE_TEXT = {{ NOTICE_TEXT|tojson }};   // 指示書107 の文（src/notices.py の 1 か所）
 
+let pageSid = null;                         // 画面を開いた人（指示書110 §2: 別の人でログインしていたら送らない）
 async function init() {
   // 「自分のプロフィールならマイページへ」の判定はセッション基準（指示書26）。
   const sid = await PoX.me();
+  pageSid = sid;
   if (sid && sid === profileId) {
     location.replace(`/mypage?id=${encodeURIComponent(sid)}`);
     return;
@@ -198,7 +208,7 @@ async function noticeOnce() {
   if (noticeDone) return;
   noticeDone = true;
   await PoX.opened(profileId, "profile");
-  PoX.notices();
+  PoX.notices(true);               // 状態を読み込めなかったときに先に聞いていても、消した後に聞き直す（指示書110 §6）
 }
 
 /* 相手との状態で出し分ける（指示書55-2 PR-C・指示書63 段階1 §4-3）:
@@ -206,15 +216,32 @@ async function noticeOnce() {
    connected → メッセージ（DM は成立後だけ）
    declined_out → 「今回は見送られました」／declined_in → 見送った相手（どちらも、作り直すまで申し出られない） */
 let otherName = "";
+/* 指示書110 §6: 相手との状態を読み込めなかったら、状態で出し分けるもの（申請・取り下げ・メッセージ・接続を終えるのボタン、
+   申し出の欄、説明・根拠、受けないの行、やり取り）を出さずに「読み込めませんでした」。107 のお知らせは、状態を出せるまで消さない */
+const STATE_PARTS = ["connectActions", "stateActions", "closeRow", "closeBox", "withdrawBox", "offerBox", "inboxLink", "regBox",
+                     "previewBox", "explainBox", "blockLine", "exchangeBox"];
+function showStateFailed() {
+  STATE_PARTS.forEach(id => { const e = document.getElementById(id); if (e) e.style.display = "none"; });
+  const n = document.getElementById("notice"); n.className = ""; n.textContent = "";
+  const f = document.getElementById("stateFail");
+  f.classList.add("pox-fail"); f.hidden = false;
+  document.getElementById("btnStateRetry").disabled = false;
+  PoX.notices();                   // 印は消さない（点はいつもどおり聞く。指示書107 §2）
+}
 async function refreshConnectState() {
   let state = "none", meRegistered = null, blocking = false, canBlock = false;
+  let loaded = false;
   try {
     const r = await fetch(`/api/connections/state?with=${encodeURIComponent(profileId)}`);
     if (r.ok) {
       const d = await r.json(); state = d.state || "none"; meRegistered = d.me_registered;
       blocking = d.blocking === true; canBlock = d.can_block === true; otherName = d.other_name || "";
+      loaded = typeof d.state === "string";
     }
-  } catch (e) { /* 既定のまま */ }
+  } catch (e) { /* 下で「読み込めませんでした」 */ }
+  if (!loaded) { showStateFailed(); return null; }
+  document.getElementById("stateFail").hidden = true;
+  ["connectActions", "stateActions"].forEach(id => { document.getElementById(id).style.display = "flex"; });
   const $ = id => document.getElementById(id);
   const show = (id, on) => { $(id).style.display = on ? "" : "none"; };
   // 指示書109: 自分が接続を終えた相手（closed_out）には、いつもの申請の欄を出す（いつでも申請できる）
@@ -378,9 +405,11 @@ async function loadPreview() {
    申請できなかった。いまは申し出を直接送る（照合の結果にいるかどうかは条件にしない）。 */
 async function doConnect(btn) {
   const notice = document.getElementById("notice");
-  const sid = await PoX.me();                       // 同一性はセッション（§2）
-  if (!sid) { PoX.loginRedirect(); return; }
+  const fail = document.getElementById("offerFail");
   if (btn) btn.disabled = true;                     // 二重押下防止（§5）
+  // 同一性はセッション（§2）。指示書110 §2: 申し出の文を書いたまま切れていても飛ばさない・押すたびに確かめ直す
+  const sid = await PoX.beforeSend(fail, pageSid);
+  if (!sid) { if (btn) btn.disabled = false; return; }
   notice.textContent = "送信中...";
   notice.className = "";
   try {
@@ -393,7 +422,9 @@ async function doConnect(btn) {
                              // 画面2: 読んだ説明（カードの版）を添える。説明が新しくなっていれば申請しない（409）
                              explanation_digest: explainDigest }),
     });
-    if (PoX.handle(aRes, { on403: m => { notice.className = "err"; notice.textContent = m; } })) { if (btn) btn.disabled = false; return; }
+    if (PoX.handle(aRes, { keep: fail, on403: m => { notice.className = "err"; notice.textContent = m; } })) {
+      if (aRes.status === 401) { notice.textContent = ""; }
+      if (btn) btn.disabled = false; return; }
     const aData = await aRes.json();
     if (!aRes.ok) {
       if (aData.error === "declined" || aData.error === "closed") { refreshConnectState(); return; }   // 見送られている・終えられた（画面の状態を合わせる）
@@ -449,13 +480,20 @@ function cancelWithdraw() {
 
 async function doWithdraw(btn) {
   if (btn) btn.disabled = true;
+  const fail = document.getElementById("withdrawFail");
+  PoX.clearFail(fail);
   let withdrawn = null;
   try {
     const r = await fetch("/api/connections/withdraw", {method: "POST",
       headers: {"Content-Type": "application/json"}, body: JSON.stringify({ to_id: profileId })});
     if (PoX.handle(r)) { if (btn) btn.disabled = false; return; }
     if (r.ok) withdrawn = (await r.json()).withdrawn === true;
-  } catch (e) { /* 下で再描画 */ }
+  } catch (e) {
+    // 指示書110 §6: 届いたか分からない。確認の欄のまま、ボタンの下に文を出す（取り下げたとも、できなかったとも言わない）
+    PoX.fail(fail, PoX.T.withdraw_unknown);
+    if (btn) btn.disabled = false;
+    return;
+  }
   if (btn) btn.disabled = false;
   document.getElementById("withdrawBox").style.display = "none";
   const state = await refreshConnectState();

@@ -16,11 +16,38 @@ status: 'editing' | 'proposed' | 'confirmed' | 'rejected'。
 
 台帳には一切書かない（確定/合意のときに app 側が別途 publish する）。
 """
+import hashlib
 import json
+import threading
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from db_connect import get_connection, is_postgres
+
+# 確定を一人ずつにする鍵（指示書110 §3）。同じ人の確定は、同時に来ても一つずつ（後のものは、前の確定を見てから決める）。
+# ほかの人の確定は待たない（人ごとの鍵）。Postgres では pg_advisory_xact_lock（二人の間の鍵 906735 と別の 906736。
+# 別のプロセス・別の接続でも効く）。SQLite（テスト・手元）は、このプロセスの中の人ごとの鍵だけ
+_CONFIRM_ADVISORY = 906736
+_confirm_tlocks = {}
+_confirm_guard = threading.Lock()
+
+
+def _subject_key32(subject_id):
+    return int.from_bytes(hashlib.sha256(str(subject_id).encode("utf-8")).digest()[:4], "big", signed=True)
+
+
+@contextmanager
+def confirm_lock(subject_id, db_path="pox.db"):
+    if is_postgres():
+        with get_connection(db_path) as con:            # 鍵は、この接続のトランザクションが終わるまで
+            con.execute("SELECT pg_advisory_xact_lock(%s, %s)", (_CONFIRM_ADVISORY, _subject_key32(subject_id)))
+            yield
+        return
+    with _confirm_guard:
+        lock = _confirm_tlocks.setdefault(str(subject_id), threading.Lock())
+    with lock:
+        yield
 
 
 def _now() -> str:

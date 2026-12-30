@@ -61,7 +61,8 @@ _SQLITE_DDL = [
         body           TEXT NOT NULL DEFAULT '',
         created_at     TEXT NOT NULL,
         is_read        INTEGER DEFAULT 0,
-        attachment_url TEXT
+        attachment_url TEXT,
+        client_key     TEXT
     )""",
     """CREATE TABLE IF NOT EXISTS communities (
         id          TEXT PRIMARY KEY,
@@ -504,7 +505,8 @@ _PG_DDL = [
         body           TEXT NOT NULL DEFAULT '',
         created_at     TEXT NOT NULL,
         is_read        SMALLINT DEFAULT 0,
-        attachment_url TEXT
+        attachment_url TEXT,
+        client_key     TEXT
     )""",
     """CREATE TABLE IF NOT EXISTS communities (
         id          TEXT PRIMARY KEY,
@@ -892,6 +894,11 @@ _PG_DDL = [
 ]
 
 
+# 指示書110 §4: 同じ送り手・同じ鍵のメッセージは 1 通だけ（鍵の無いメッセージは今のまま）。列の後付けの後に作る
+MESSAGES_KEY_INDEX = ("CREATE UNIQUE INDEX IF NOT EXISTS messages_client_key ON messages (from_id, client_key) "
+                      "WHERE client_key IS NOT NULL")
+
+
 def init(db_path: str = "pox.db") -> None:
     """
     全テーブルを CREATE TABLE IF NOT EXISTS で作成する。
@@ -971,6 +978,9 @@ def _migrate_columns(con) -> None:
                            "TIMESTAMPTZ" if is_postgres() else "TEXT")
     # messages の添付列（messages.py は SQLite のみ自己修復）。
     _add_column_if_missing(con, "messages", "attachment_url", "TEXT")
+    # 送る画面が 1 通ごとに作る鍵（指示書110 §4）。同じ送り手・同じ鍵のメッセージは 1 通だけ（押し直しで二重に届けない）
+    _add_column_if_missing(con, "messages", "client_key", "TEXT")
+    con.execute(MESSAGES_KEY_INDEX)
     # necessities の seeking / canon_version（指示書28 §3-3/§3-4）。
     _add_column_if_missing(con, "necessities", "seeking", "TEXT")
     _add_column_if_missing(con, "necessities", "canon_version", "TEXT")

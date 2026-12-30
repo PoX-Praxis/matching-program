@@ -41,6 +41,15 @@
                 box-shadow:0 0 0 2px var(--nav-bg); }
   .pox-sr{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
   .pox-dot[hidden], .pox-sr[hidden]{ display:none !important; }
+  /* 指示書110: 失敗の文（押したボタンの近くの欄。読み上げにも伝わる role=alert。ブラウザの小窓は使わない） */
+  .pox-fail{ margin:8px 0; padding:8px 10px; border:1px solid var(--error-text); border-radius:6px; background:var(--error-bg);
+             color:var(--text); font-size:13.5px; line-height:1.6; overflow-wrap:anywhere; }
+  .pox-fail p{ margin:0 0 4px; }
+  .pox-fail p:first-child{ color:var(--error-text); font-weight:600; }
+  .pox-fail[hidden]{ display:none !important; }
+  .pox-fail .pox-fail-act{ display:inline-flex; align-items:center; min-height:44px; padding:0 12px; margin-top:4px; box-sizing:border-box;
+             border:1px solid var(--line-strong); border-radius:6px; background:var(--surface); color:var(--link); text-decoration:none;
+             font:inherit; cursor:pointer; }
   @media (max-width:430px){
     #poxNav .pox-theme-btn{ display:none; }
     #poxNav .pox-theme-menu{ display:block; }
@@ -101,10 +110,56 @@ window.PoX = (function(){
     if (_me !== undefined) return _me;
     try {
       const r = await fetch("/api/me");
-      _me = r.ok ? ((await r.json()).subject_id || null) : null;   // 401=未ログイン
-    } catch (e) { _me = null; }
+      if (r.ok) _me = (await r.json()).subject_id || null;
+      else if (r.status === 401) _me = null;                          // 401=未ログイン
+      else return null;                // 指示書110: 読めなかった答えは覚えない（次に聞き直す）
+    } catch (e) { return null; }
     return _me;
   }
+  /* ── 指示書110 §2: 書いた文が残っている画面（登録・メッセージ・申し出の文・承認までのやり取り・見送りの補足）────────
+     ログインが切れても、ログインの画面には飛ばさない。押したボタンの近くの欄（box）に文を出し、書いた文は画面に残す。
+     書いた文は、端末（localStorage など）・URL・ログに残さない（ここでも扱わない）。文は src/failure_text.py の 1 か所 */
+  const FT = {{ FAIL_TEXT|tojson }};
+  const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  /* いまのログインを、その場で確かめ直す（前の答えを使い回さない）: {state: "in", sid} | {state: "out"} | {state: "unknown"} */
+  async function session() {
+    try {
+      const r = await fetch("/api/me", { cache: "no-store" });
+      if (r.status === 401) return { state: "out" };
+      if (!r.ok) return { state: "unknown" };
+      const sid = (await r.json()).subject_id || null;
+      return sid ? { state: "in", sid: sid } : { state: "out" };
+    } catch (e) { return { state: "unknown" }; }    // 通信の失敗は、ログアウトとは扱わない
+  }
+  /* box に失敗の文を出す（text は 1 行目。extra は後に続ける HTML） */
+  function fail(box, text, extra) {
+    if (!box) return;
+    box.classList.add("pox-fail");
+    box.setAttribute("role", "alert");
+    box.innerHTML = `<p>${esc(text)}</p>` + (extra || "");
+    box.hidden = false;
+  }
+  function clearFail(box) { if (box) { box.innerHTML = ""; box.hidden = true; } }
+  function expired(box) {
+    const next = encodeURIComponent(location.pathname + location.search);   // 画面の場所だけ（書いた文は入れない）
+    fail(box, FT.expired_head, `<p>${esc(FT.expired_text)}</p>`
+      + `<a class="pox-fail-act pox-relogin" href="/login?next=${next}" target="_blank" rel="noopener">${esc(FT.expired_login)}</a>`);
+  }
+  /* 送る前に呼ぶ。送ってよければ本人の id、だめなら null（box に理由を出した）。pageSid は画面を開いた人（違う人なら送らない） */
+  async function beforeSend(box, pageSid) {
+    const want = pageSid !== undefined ? pageSid : (typeof _me === "string" ? _me : null);   // 渡さなければ、この画面で前に確かめた人
+    const s = await session();
+    if (s.state === "unknown") { fail(box, FT.login_check_failed); return null; }
+    if (s.state === "out") { expired(box); return null; }
+    if (want && s.sid !== want) { fail(box, FT.other_account); return null; }
+    _me = s.sid;
+    clearFail(box);
+    return s.sid;
+  }
+  /* 日付を日本の時刻で（指示書110 §6）。軌跡・受信箱・マイページで同じ日にする */
+  const _ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" });
+  function jstYmd(at) { const d = at ? new Date(at) : null; return d && !isNaN(d) ? _ymd.format(d) : ""; }
+  function jstMd(at) { const y = jstYmd(at); return y ? `${+y.slice(5, 7)}月${+y.slice(8, 10)}日` : ""; }
   function loginRedirect() {
     const next = encodeURIComponent(location.pathname + location.search);
     location.href = "/login?next=" + next;      // ログイン後、元画面へ戻す（§4-2）
@@ -114,7 +169,11 @@ window.PoX = (function(){
   function handle(res, opts) {
     opts = opts || {};
     if (!res) return false;
-    if (res.status === 401) { loginRedirect(); return true; }
+    if (res.status === 401) {
+      // 指示書110 §2: 書いた文が残っている画面は飛ばさない（opts.keep の欄に出す）。hasText が偽なら今のまま飛ぶ
+      if (opts.keep && (typeof opts.hasText !== "function" || opts.hasText())) { expired(opts.keep); return true; }
+      loginRedirect(); return true;
+    }
     if (res.status === 403) {
       const msg = "この操作を行う権限がありません。";
       if (typeof opts.on403 === "function") opts.on403(msg); else alert(msg);
@@ -127,13 +186,15 @@ window.PoX = (function(){
      行き先の画面（申請の詳細・会話・相手のページ）は window.POX_DOT_LATER を立て、印を消した後に自分で呼ぶ */
   let _dot = null;
   function showDot(d) {
-    if (!d || d.dot !== true) return;
-    ["navDot", "menuInboxDot", "menuInboxNew"].forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = false; });
+    if (!d) return;
+    var on = d.dot === true;
+    ["navDot", "menuInboxDot", "menuInboxNew"].forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = !on; });
     var b = document.getElementById("navMenuBtn");
-    if (b) b.setAttribute("aria-label", {{ NOTICE_TEXT.menu_new|tojson }});
+    if (b) b.setAttribute("aria-label", on ? {{ NOTICE_TEXT.menu_new|tojson }} : {{ NOTICE_TEXT.menu|tojson }});
   }
-  function notices() {
-    if (_dot) return _dot;
+  /* force（指示書110 §6）: 読み込みに失敗して先に聞いた後、読み込めて印を消したときに、もう一度だけ聞き直す */
+  function notices(force) {
+    if (_dot && !force) return _dot;
     _dot = (async function () {
       if (!(await me())) return null;
       try {
@@ -153,7 +214,7 @@ window.PoX = (function(){
                                               body: JSON.stringify({ with: other, page: page }) });
     } catch (e) { /* 消えないだけ */ }
   }
-  return { me, handle, loginRedirect, notices, opened };
+  return { me, handle, loginRedirect, notices, opened, session, beforeSend, fail, clearFail, expired, jstYmd, jstMd, T: FT };
 })();
 
 (function(){

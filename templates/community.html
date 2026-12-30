@@ -316,9 +316,24 @@ async function leaveCommunity(btn){
 
 async function applyJoin(btn){
   if (!sessionId){ PoX.loginRedirect(); return; }
+  // 指示書110 §6: 届いたか分からないときは、ボタンのすぐ下に文を出し、ボタンを戻す（申請できたとも、できなかったとも言わない）
+  let fail = btn.nextElementSibling;
+  if (!fail || !fail.classList.contains("cm-join-fail")) {
+    fail = document.createElement("div");
+    fail.className = "cm-join-fail"; fail.setAttribute("role", "alert"); fail.hidden = true;
+    btn.parentNode.insertBefore(fail, btn.nextSibling);
+  }
+  PoX.clearFail(fail);
   btn.disabled = true;
-  const res = await fetch(`/api/community/${encodeURIComponent(communityId)}/join`, {
-    method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({member_id: sessionId}) });
+  let res;
+  try {
+    res = await fetch(`/api/community/${encodeURIComponent(communityId)}/join`, {
+      method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({member_id: sessionId}) });
+  } catch (e) {
+    btn.disabled = false;
+    PoX.fail(fail, PoX.T.join_unknown);
+    return;
+  }
   btn.disabled = false;
   if (PoX.handle(res)) return;
   init();

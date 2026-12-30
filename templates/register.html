@@ -46,6 +46,13 @@
   .ok  { color: var(--ok-text); font-weight: bold; }
   .err { color: var(--error-text); }
   .copy-note { font-size:12px; color:var(--ok-text); height:1.2em; margin-top:4px; }
+  /* 指示書110 §1 */
+  .reg-gate { border:1px solid var(--line-strong); border-radius:8px; padding:12px 14px; margin:10px 0; background:var(--surface); }
+  .reg-gate[hidden] { display:none; }
+  .reg-gate p { margin:0 0 8px; line-height:1.7; }
+  .reg-gate-h { font-weight:700; }
+  .reg-gate-btn { display:inline-flex; align-items:center; min-height:44px; padding:0 18px; box-sizing:border-box; border-radius:6px;
+                  background:var(--accent); color:var(--on-accent); font-weight:700; text-decoration:none; }
   #existingNotice { font-size:13px; color:var(--warn-text); background:var(--warn-bg); padding:8px 12px; border-radius:4px; margin-top:10px; display:none; }
 </style>
 {% endblock %}
@@ -97,6 +104,14 @@
 <p class="step-kicker">STEP 2</p>
 <h2>生成された JSON を貼り付けて登録<span class="en">REGISTER</span></h2>
 
+<!-- 指示書110 §1: ログインしていないときは、貼る欄・同意・［登録する］の代わりに、これだけを出す（プロンプトは上でコピーできる）。
+     前の「登録にはログインが必要です」の知らせは、これにまとめた -->
+<div id="regGate" class="reg-gate" hidden>
+  <p class="reg-gate-h">{{ FAIL_TEXT.reg_gate_head }}</p>
+  <p>{{ FAIL_TEXT.reg_gate_text }}</p>
+  <a class="reg-gate-btn" id="regGateLogin" href="/login?next=%2Fregister">{{ FAIL_TEXT.reg_gate_login }}</a>
+</div>
+<div id="regPaste">
 <p>AI が最後に出力した JSON を、<code>{</code> から <code>}</code> までそのまま貼り付けてください。
 <code>```</code> や前置きが付いていても自動で取り除きます。</p>
 
@@ -117,22 +132,27 @@
     <a href="/privacy" target="_blank">プライバシーポリシー（接続の説明を含む）</a>に同意する</label>
 </div>
 <button class="submit-btn" onclick="register(this)">登録する</button>
+<div id="regFail" role="alert" hidden></div>
 <div id="msg"></div>
+</div>
 
 <script>
 const PRIVACY_POLICY_VERSION = "{{ terms_version }}";   // 同意記録に紐づける版（app.TERMS_VERSION。指示書13 §3-5 / 16 §7・指示書70 §4-3）
 // 登録はログイン後に行う（選択肢1）。プロフィールはセッションの subject_id に束縛される。
 let sessionId = null;
 (async function initRegister() {
-  sessionId = await PoX.me();
+  // 指示書110 §1: ログインしていない（サーバーが 401 と返した）ときだけ、貼る欄の代わりに案内を出す。
+  // 確かめが通信で失敗したときは、今のまま欄を出す（押したときに、もう一度確かめる。§2）
+  const s = await PoX.session();
+  sessionId = s.state === "in" ? s.sid : null;
   const n = document.getElementById("existingNotice");
-  n.style.display = "block";
   if (sessionId) {
+    n.style.display = "block";
     n.innerHTML = `現在ログイン中: <code>${sessionId}</code> ── ここで登録すると<strong>このアカウントの内容が更新</strong>されます（新しいアカウントは作られません）。`;
-  } else {
-    n.innerHTML = `登録には<strong>ログインが必要です</strong>。<a href="#" id="regLoginLink">ログイン / 新規登録へ →</a>（ログイン後この画面に戻ります。プロンプトの内容は先に読んで構いません）。`;
-    const lk = document.getElementById("regLoginLink");
-    if (lk) lk.onclick = function(e){ e.preventDefault(); PoX.loginRedirect(); };
+  } else if (s.state === "out") {
+    document.getElementById("regPaste").hidden = true;
+    document.getElementById("regGate").hidden = false;
+    document.getElementById("regGateLogin").onclick = function(e){ e.preventDefault(); PoX.loginRedirect(); };   // 戻り先＝この画面
   }
 })();
 
@@ -149,9 +169,11 @@ async function register(btn) {
   const el = document.getElementById("msg");
   el.className = ""; el.textContent = "";
 
-  // 登録はログイン後（選択肢1）。未ログインなら先に /login へ（戻り先＝この画面）。
-  const sid = await PoX.me();
-  if (!sid) { PoX.loginRedirect(); return; }
+  // 登録はログイン後（選択肢1）。指示書110 §2: ログインが切れていても飛ばさない（貼った文は画面に残す）。
+  // 押すたびに確かめ直す。開いたときと別の人なら送らない
+  const fail = document.getElementById("regFail");
+  const sid = await PoX.beforeSend(fail, sessionId);
+  if (!sid) return;
 
   // プライバシーポリシー同意ガード（既存の "consent"＝登録内容合意 とは別物）
   if (!document.getElementById("policyAgree").checked) {
@@ -178,10 +200,14 @@ async function register(btn) {
       body: JSON.stringify({ raw_text: rawText }),
     });
   } catch (e) {
-    el.className = "err"; el.textContent = "通信エラーが発生しました。時間をおいて再度お試しください。";
+    el.textContent = "";
+    PoX.fail(fail, PoX.T.login_check_failed);       // 書いた文は残っている。もう一度押せる（下書きは何度作っても登録されない）
     if (btn) btn.disabled = false; return;
   }
-  if (PoX.handle(res, { on403: m => { el.className = "err"; el.textContent = m; } })) { if (btn) btn.disabled = false; return; }
+  if (PoX.handle(res, { keep: fail, on403: m => { el.className = "err"; el.textContent = m; } })) {
+    if (res.status === 401) el.textContent = "";
+    if (btn) btn.disabled = false; return;
+  }
   const data = await res.json();
   if (!res.ok) {
     el.className = "err";
@@ -268,7 +294,7 @@ function handleBoxHtml(draft) {
       <label for="handleInput" style="font-weight:700;font-size:13px">ハンドル（@の後ろ・英小文字・数字・_ の 3〜30 字）</label><br>
       <span style="font-size:13px">@</span><input id="handleInput" type="text" maxlength="31" autocomplete="off"
         value="${esc(draft.handle_suggestion || "")}" oninput="checkHandleSoon(this.value)" style="font-size:14px;padding:4px 8px;margin:6px 0">
-      <p id="handleTakenNote" style="font-size:12px;color:var(--error-text);margin:2px 0 0">${draft.handle_taken ? HANDLE_TAKEN : ""}</p>
+      <p id="handleTakenNote" role="alert" style="font-size:12px;color:var(--error-text);margin:2px 0 0">${draft.handle_taken ? HANDLE_TAKEN : ""}</p>
       <p style="font-size:12px;color:var(--warn-text);margin:4px 0 0">ハンドルは<b>後から変えられません</b>。</p></div>`;
 }
 let handleTimer = null;
@@ -289,8 +315,10 @@ function checkHandleSoon(value) {
 }
 
 function confirmButtonHtml(draft) {
-  return `<div style="margin-top:10px"><button type="button" onclick="confirmDraft('${esc(draft.draft_id)}', this)"
-      style="background:var(--accent);color:var(--on-accent);border:none;border-radius:6px;padding:10px 20px;font-weight:700;cursor:pointer">確定する</button></div>`;
+  // 指示書110 §3: 確定の失敗の文は、ボタンのすぐ下の欄に出す（確定の画面は消さない）
+  return `<div style="margin-top:10px"><button type="button" id="confirmBtn" onclick="confirmDraft('${esc(draft.draft_id)}', this)"
+      style="background:var(--accent);color:var(--on-accent);border:none;border-radius:6px;padding:10px 20px;min-height:44px;font-weight:700;cursor:pointer">確定する</button>
+      <div id="confirmFail" role="alert" hidden></div></div>`;
 }
 
 function renderDraftPreview(draft) {
@@ -365,11 +393,19 @@ function purposeMap() {
 }
 
 async function confirmDraft(draftId, btn) {
+  // 指示書110 §3: 失敗しても確定の画面（外した与え像・目的の対応・ハンドル）は消さない。理由は欄の横・ボタンの近くに出す。
+  // 同じ下書きの確定は、サーバーで 1 回だけ効く（押し直しても二重に登録されない）
   const el = document.getElementById("msg");
+  const fail = document.getElementById("confirmFail");
+  const hNote = document.getElementById("handleTakenNote");
+  PoX.clearFail(fail);
   if (btn) btn.disabled = true;
   const prev = btn ? btn.textContent : "";
+  const restore = () => { if (btn) { btn.disabled = false; btn.textContent = prev; } };
+  const sid = await PoX.beforeSend(fail, sessionId);          // §2: 切れていても飛ばさない・別の人なら送らない
+  if (!sid) { restore(); return; }
   if (btn) btn.textContent = "確定中...";
-  let res;
+  let res, data = null;
   try {
     res = await fetch(`/v4/drafts/${encodeURIComponent(draftId)}/confirm`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -380,27 +416,36 @@ async function confirmDraft(draftId, btn) {
                              offer_keep: v5PreviewShown ? offerKeep() : null }),
     });
   } catch (e) {
-    el.className = "err"; el.textContent = "通信エラーが発生しました。時間をおいて再度お試しください。";
-    if (btn) { btn.disabled = false; btn.textContent = prev; } return;
+    PoX.fail(fail, PoX.T.confirm_unknown); restore(); return;   // 届いたか分からない。もう一度押してよい
   }
-  if (PoX.handle(res, { on403: m => { el.className = "err"; el.textContent = m; } })) { return; }
-  const data = await res.json();
-  if (res.ok) {
+  if (PoX.handle(res, { keep: fail, on403: m => { PoX.fail(fail, m); } })) { restore(); return; }
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (res.ok && data && data.confirmed) {
     localStorage.setItem("pox_my_id", data.id);
     el.className = "ok";
     // 内容に変更が無いと台帳・履歴に追加されない（指示書35 §3）。黙って何も起きないのを防ぐ。
     const changeNote = data.unchanged
       ? `<br><span style="font-size:12px;color:var(--warn-text)">内容に変更がないため、履歴には追加されませんでした。</span>`
       : "";
+    // 確定の途中でハンドルを取られた（指示書110 §3）。確定は済んでいる
+    const lostNote = data.handle_lost
+      ? `<br><span style="font-size:13px;color:var(--warn-text)">${esc(PoX.T.confirm_handle_lost)}</span>` : "";
     el.innerHTML = `✅ 確定しました！${data.handle ? ` ハンドル: <strong>@${esc(data.handle)}</strong>` : ""}
       &nbsp; <a href="/mypage?id=${encodeURIComponent(data.id)}">マイページを開く →</a>
-      &nbsp; <a href="/connect">つながる →</a>${changeNote}
+      &nbsp; <a href="/connect">つながる →</a>${changeNote}${lostNote}
       <br><span style="font-size:12px;color:var(--text-sub)">照合用のベクトル化はこの後バックグラウンドで進みます（マイページで状態を確認できます）。</span>`;
-  } else {
-    el.className = "err";
-    el.textContent = "エラー: " + (data.error || JSON.stringify(data));
-    if (btn) { btn.disabled = false; btn.textContent = prev; }
+    return;
   }
+  if (data && data.field === "handle" && hNote) {             // ハンドルが使われていた・形が違う：欄の横に理由。直して、もう一度
+    hNote.textContent = data.error || HANDLE_TAKEN;
+    const hi = document.getElementById("handleInput");
+    if (hi) hi.focus();
+  } else if (data && (data.message || typeof data.error === "string")) {
+    PoX.fail(fail, data.message || data.error);                // サーバーが理由を返して断った
+  } else {
+    PoX.fail(fail, PoX.T.confirm_unknown);                     // 理由の分からない失敗（途中で止まったかもしれない）
+  }
+  restore();
 }
 </script>
 </main>

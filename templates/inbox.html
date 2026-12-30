@@ -24,7 +24,7 @@
   .ib-decline-note textarea { width: 100%; box-sizing: border-box; font-size: 13px; }
   .ib-when { font-size: 12.5px; color: var(--text-sub); margin: 2px 0 6px; }
   .ib-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
-  .ib-actions button { min-height: 36px; padding: 0 16px; border-radius: 6px; font-size: 13.5px; cursor: pointer; }
+  .ib-actions button { min-height: 44px; padding: 0 16px; border-radius: 6px; font-size: 13.5px; cursor: pointer; }   /* 押し直す所は 44px（指示書110 §8-13） */
   .ib-approve { background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); }
   .ib-approve:disabled { opacity: .45; cursor: not-allowed; }
   .ib-decline { background: var(--surface); color: var(--text-sub); border: 1px solid var(--line-strong); }
@@ -202,8 +202,7 @@ async function loadDeclineNotes() {
 
 /* 「〇月〇日」（届いた日。時刻は出さない） */
 function mdOf(at) {
-  const d = new Date(at);
-  return isNaN(d) ? "" : `${d.getMonth() + 1}月${d.getDate()}日`;
+  return PoX.jstMd(at);              // 日本の時刻の日付（指示書110 §6。お知らせ・マイページ・軌跡と同じ日）
 }
 
 /* 目的ごとに複数届いていても 1 人 1 件（最初に届いた日）。申し出の文はまとめる。 */
@@ -390,22 +389,46 @@ function cancelDecline(btn) {
   card.querySelector(".ib-confirm").style.display = "none";
   card.querySelector(".ib-actions").style.display = "";
 }
+/* 指示書110: 失敗の文の欄（押したボタンの並びのすぐ下。読み上げにも伝わる）。無ければ作る */
+function failBox(btn) {
+  const acts = btn && btn.closest(".ib-actions");
+  if (!acts) return null;
+  let f = acts.nextElementSibling;
+  if (!f || !f.classList.contains("ib-fail")) {
+    f = document.createElement("div");
+    f.className = "ib-fail"; f.setAttribute("role", "alert"); f.hidden = true;
+    acts.parentNode.insertBefore(f, acts.nextSibling);
+  }
+  return f;
+}
+/* 指示書110 §5: 見送り。補足の文を書いたまま切れていても飛ばさない（§2）。届いたか分からないときは、そう言う。
+   2 回目の見送り（前のが届いていた）はサーバーが成功を返す（受けないのやり直しも効く・補足は二重に届けない） */
 async function doDecline(otherId, btn) {
+  const card = btn && btn.closest(".ib-card");
+  const fail = failBox(btn);
   if (btn) btn.disabled = true;
+  const sid = await PoX.beforeSend(fail, myId);
+  if (!sid) { if (btn) btn.disabled = false; return; }
+  let res;
   try {
-    const card = btn && btn.closest(".ib-card");
-    const res = await fetch("/api/connections/decline", {
+    res = await fetch("/api/connections/decline", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ to_id: otherId, supplement: supplementOf(card) || null,
                              block: !!(card && card.querySelector(".ib-block-check") && card.querySelector(".ib-block-check").checked) }),
     });
-    if (PoX.handle(res)) { if (btn) btn.disabled = false; return; }
-    if (!res.ok) { alert("見送れませんでした。時間をおいて再度お試しください。"); if (btn) btn.disabled = false; return; }
-    location.href = "/inbox";                        // 受信箱（一覧）に戻る。案件は一覧から消える
   } catch (e) {
-    alert("通信エラーが発生しました。時間をおいて再度お試しください。");
-    if (btn) btn.disabled = false;
+    PoX.fail(fail, PoX.T.decline_unknown); if (btn) btn.disabled = false; return;
   }
+  if (PoX.handle(res, { keep: fail, on403: m => PoX.fail(fail, m) })) { if (btn) btn.disabled = false; return; }
+  if (res.ok) { location.href = "/inbox"; return; }    // 受信箱（一覧）に戻る。案件は一覧から消える
+  const data = await res.json().catch(() => null);
+  if (data && (data.error === "gone" || data.error === "connected")) {
+    // 取り下げられた・もう終わっている／もうつながっている。もう見送れないので、ボタンは押せないままにする
+    PoX.fail(fail, data.message, `<a class="pox-fail-act" href="/inbox">${escHtml(PoX.T.back_inbox)}</a>`);
+    return;
+  }
+  PoX.fail(fail, (data && (data.message || (typeof data.error === "string" && data.error))) || PoX.T.decline_unknown);
+  if (btn) btn.disabled = false;
 }
 
 /* メッセージ（指示書107 §3）。1 行：名前・最後のメッセージの初め（60 字まで）・まだ読んでいないときだけ「新しいメッセージ」。
@@ -438,11 +461,15 @@ function showApproveNote(card, text) {
 }
 
 async function doApprove(otherId, btn) {
-  const sid = await PoX.me();                       // 同一性はセッション（§2）
-  if (!sid) { PoX.loginRedirect(); return; }
+  const card = btn && btn.closest(".ib-card");
+  const fail = failBox(btn);
   if (btn) btn.disabled = true;                     // 二重押下防止（§5）
+  // 押せる状態に戻す（説明の添えられた申請は、確認のチェックが入っているときだけ）
+  const again = () => { if (btn) btn.disabled = !!(card && card.dataset.explained === "1" && !card.querySelector(".ex-confirm").checked); };
+  // 同一性はセッション（§2）。指示書110 §2: やり取り・補足の文が画面にあるので、切れていても飛ばさない
+  const sid = await PoX.beforeSend(fail, myId);
+  if (!sid) { again(); return; }
   try {
-    const card = btn && btn.closest(".ib-card");
     const explained = card && card.dataset.explained === "1";
     const body = { to_id: otherId };   // 承認は状態の遷移だけ（申し出の文は申し出る側だけが書く）
     if (explained) {                   // 画面3: 確認のチェック（必須）。違う点・聞きたいことは、承認までのやり取りで
@@ -452,20 +479,24 @@ async function doApprove(otherId, btn) {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (PoX.handle(res)) { if (btn) btn.disabled = false; return; }
+    if (PoX.handle(res, { keep: fail, on403: m => PoX.fail(fail, m) })) { again(); return; }
     const data = await res.json();
     if (!res.ok && ["profile_required", "other_profile_required", "profile_check_failed"].includes(data.error)) {
-      showApproveNote(card, data.message); if (btn) btn.disabled = false; return;   // 登録の確かめで断られた（指示書106）
+      showApproveNote(card, data.message); again(); return;   // 登録の確かめで断られた（指示書106）
     }
-    if (!res.ok) { alert("エラー: " + (data.error || res.status)); if (btn) btn.disabled = false; return; }
+    if (!res.ok) {                     // サーバーの理由の文（小窓は使わない）
+      PoX.fail(fail, data.message || (typeof data.error === "string" && data.error) || PoX.T.approve_unknown); again(); return;
+    }
     if (!data.established) {
       // 指示書106 §3: 成立しなかったときは、承認が済んだかのような文を出さない。詳細の画面に留まる
-      showApproveNote(card, REG_TEXT.not_yet); if (btn) btn.disabled = false; return;
+      showApproveNote(card, REG_TEXT.not_yet); again(); return;
     }
-    showConnected(data.other_name || "", otherId);   // 指示書107 §4: 同じ画面を「つながりました」に替える（一覧には戻らない）
+    // 指示書107 §4: 同じ画面を「つながりました」に替える（一覧には戻らない）。
+    // 返事が届かずに押し直したときも、もうつながっていれば同じ画面になる（成立は 1 回だけ。指示書110 §6）
+    showConnected(data.other_name || "", otherId);
   } catch (e) {
-    alert("通信エラーが発生しました。時間をおいて再度お試しください。");
-    if (btn) btn.disabled = false;
+    PoX.fail(fail, PoX.T.approve_unknown);           // 指示書110 §6: つながったか分からない。もう一度押してよい
+    again();
   }
 }
 

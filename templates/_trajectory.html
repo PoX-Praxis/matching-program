@@ -31,7 +31,8 @@
 <script>
 window.PoXTrajectory = (function(){
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-  const date = at => at ? new Date(at).toLocaleDateString("ja-JP") : "";
+  // 日本の時刻の日付（指示書110 §6。受信箱・マイページと同じ日。前は見ている端末の時刻）
+  const date = at => at ? new Date(at).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" }) : "";
   const NOTE = "並び順は時間順であり、因果ではありません。";
   const LABEL = {connection:"接続", connection_ended:"接続の終了", joined_project:"参加",
                  joined_community:"加入", completed:"完了", declared:"宣言", must_changed:"優先度"};

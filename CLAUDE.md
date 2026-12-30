@@ -222,6 +222,12 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 説明の門は `explain_service.policy_problem()`（off・config・version・backend）。作るのは PC の版で supporting_material を外す版（explain-v18）＋ local_http だけ。ほかは積まない・送らない・運営の口に理由の種類。`scripts/` と v06〜v17 は変えていない
   - 文は privacy・policy_update・login・トップ。直しの組と §1 の文は `tests/t103_policy.py`。noindex は `/u/`・`/profile/`・`/api/profile/`・`/api/timeline/`。テスト 751〜765
   - 三人目の前に決めること（追補1 §6）：プロフィールをログインした人だけにするか・時点の記録とアカウントを消す道具
+- [ ] 指示書104（案）・105（案）の順0（調べるだけ）は報告して止まった（`docs/reports/104_105_step0.md`）。コード・設定・DB は変えていない。順1 は、Claude が仕上げた指示書と KAORU の決定（105 は台帳の形の承認）の後。「今後は受けない」・ボタン・退会は別々の PR
+  - 台帳：新しい出来事を足しても鎖・アンカー・再計算は壊れない（種類を見ない）。`connection.closed` は終わった日を at から取るので、そのままでは「退会した日」にならない。相手が接続を終える口はいま無い
+  - 休止は DB だけで持てるが、コミュニティ・プロジェクトの分母は台帳から数えるので休止の人も入る。離脱は last_member・founder_bootstrap で断られる
+  - 照合の組は `_v5_match_response` で引ける（保存した数値だけ・向きがある・presentation_log に書く所を分ける）。予定の並びは `Q.pending` の 1 か所で優先の列を足せる。drain は始めに一覧を取る
+  - 待ちが長いとき：AI が止まっていれば予定に残るだけ。届くが切れるときは先頭の組が 5 回で held になるまで後ろが進まない（架空の 3 組・11 回で確かめた）
+  - 決めること 18 件は報告の最後の表
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

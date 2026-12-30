@@ -241,6 +241,13 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 終わった後：/messages は 403・会話は読める・申し出の文は冒頭・マイページ「接続 成立日 〜 終わった日」・軌跡は事実だけ・期間はすべて残す（`_derive_periods`・`current_period`）・前の承認の説明は `approved_render(since=)` で出さない。§3 の間は照合・説明の一覧・カード・プレビューから外し、予定を外す（`explain_service.unqueue`・reason paused）
   - 文は `src/connection_text.py` の 1 か所（CONN_TEXT）。口 `/api/connections/block`・`/unblock`・`GET /api/my/blocks`（本人だけ・数を出さない）。B の返事は受けないの有無で同じ（テスト 785）
   - テスト 781〜794・786b。782 は POX_TEST_PG_DSN のときだけ（`tests/t109_pg.py`）。画面の固定は `tests/t109_screens.py`。写しは `local/t109_shots/`。ポリシーに要る文は報告109 §7（ポリシーは変えていない）
+- [ ] 指示書107 順1（受信箱のお知らせと印・承認した直後・取り下げの確認）は報告して止まった（`docs/reports/107.md`）。マージは KAORU。本番で試さない（承認・終わりを押さない）
+  - 印：☰ と ☰ の中の受信箱に点・マイページの 1 行。口 `GET /api/my/notice_dot` は {dot, line} だけ（本人・no-store・失敗なら両方 false）。聞くのは `_nav.html` の `PoX.notices()` の 1 か所。行き先の画面（申請の詳細・会話・相手のページ）は `POX_DOT_LATER` で、消した後に聞く
+  - 「新しいもの」5 つ：届いた申請で詳細を開いていない（notices の request）・お知らせ（connected・closed）・申請中のやり取りの未読（`explanation_store.unread_exchanges`。`enabled_for` の組だけ）・未読メッセージ。line は request だけのときは出さない
+  - 通常DB の表 `notices`（subject_id・other_id・kind・ref・created_at。台帳に書かない。文・名前は入れない）。`notices_one`（request 以外は 1 人・相手・種類で 1 行）・`notices_event`（一つの成立・終わりに 1 行）。書くのは `ledger.approve(on_requested, on_established)`・`close_connection(on_closed)` のコールバック（二人の鍵の中・失敗しても止めない・やり直さない）。出すときに `notices.live` で確かめる（申請が待っているか・その後に接続が動いたか）
+  - お知らせ欄 `/api/my/notices`（文は `notices.LINES`・名前は出すときに引く）。消すのは画面が中身を描いた後の `POST /api/my/notices/opened`（会話 → connected・相手のページ → closed・申請の詳細 → その人の request 全部）。受信箱を見ただけでは消えない。入れる前の申請にはさかのぼらない
+  - 画面の文は `notices.TEXT`（テンプレートには NOTICE_TEXT）。受信箱「受信箱」・メッセージは行の一覧（60 字・「新しいメッセージ」）・承認した直後は「〇〇さんとつながりました。」（見出しに移る）・取り下げはページの中の確認（相手のページとマイページ）・取り下げの口は `pair_lock` の中・about の 1 文を消した
+  - テスト 796〜820（`tests/test_t107.py`・ブラウザは `tests/t107_browser.js`・Postgres は `tests/t107_pg.py`）。画面の固定は `tests/t107_screens.py`。写しは `local/t107_shots/report/`。ポリシーに要る文は報告107 §7
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

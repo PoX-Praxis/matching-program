@@ -20,7 +20,8 @@ function main(inp) {
     document: doc, console, setTimeout, clearTimeout, URLSearchParams,
     location: { replace() {}, href: "", pathname: "/", search: "" },
     alert() {}, confirm: () => true,
-    PoX: { me: async () => inp.sid, loginRedirect() { login = true; }, handle: () => false },
+    PoX: { me: async () => inp.sid, loginRedirect() { login = true; }, handle: () => false,
+           opened: async () => {}, notices: async () => null },   // 指示書107 の点とお知らせ（何もしない）
     PoXProfileView: { render() {}, renderNecessity() {}, esc: s => String(s == null ? "" : s) },
     PoXTrajectory: { load() {} }, PoXReason: { previewHtml: () => "", offerHtml: () => "" },
     PoXExplain: { loadExchange: async () => {}, wireSupplement() {} },

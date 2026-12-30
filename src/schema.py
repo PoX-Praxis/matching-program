@@ -142,6 +142,18 @@ _SQLITE_DDL = [
         created_at TEXT NOT NULL,
         PRIMARY KEY (subject_id, other_id, kind)
     )""",
+    # 受信箱のお知らせと印（指示書107。src/notices.py の DDL と同じ定義）。だれに・だれのこと・種類・どの接続や申請のことか・日時だけ。
+    # 説明・申し出の文・メッセージの中身・名前は持たない。開いたら消す。台帳には書かない
+    """CREATE TABLE IF NOT EXISTS notices (
+        subject_id TEXT NOT NULL,
+        other_id   TEXT NOT NULL,
+        kind       TEXT NOT NULL,
+        ref        TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (subject_id, other_id, kind, ref)
+    )""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS notices_one ON notices (subject_id, other_id, kind) WHERE kind <> 'request'",
+    "CREATE UNIQUE INDEX IF NOT EXISTS notices_event ON notices (kind, ref) WHERE kind IN ('connected', 'closed')",
     """CREATE TABLE IF NOT EXISTS invitations (
         id           TEXT PRIMARY KEY,
         ctx          TEXT NOT NULL,
@@ -581,6 +593,18 @@ _PG_DDL = [
         created_at TEXT NOT NULL,
         PRIMARY KEY (subject_id, other_id, kind)
     )""",
+    # 受信箱のお知らせと印（指示書107。src/notices.py の DDL と同じ定義）。だれに・だれのこと・種類・どの接続や申請のことか・日時だけ。
+    # 説明・申し出の文・メッセージの中身・名前は持たない。開いたら消す。台帳には書かない
+    """CREATE TABLE IF NOT EXISTS notices (
+        subject_id TEXT NOT NULL,
+        other_id   TEXT NOT NULL,
+        kind       TEXT NOT NULL,
+        ref        TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (subject_id, other_id, kind, ref)
+    )""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS notices_one ON notices (subject_id, other_id, kind) WHERE kind <> 'request'",
+    "CREATE UNIQUE INDEX IF NOT EXISTS notices_event ON notices (kind, ref) WHERE kind IN ('connected', 'closed')",
     """CREATE TABLE IF NOT EXISTS invitations (
         id           TEXT PRIMARY KEY,
         ctx          TEXT NOT NULL,

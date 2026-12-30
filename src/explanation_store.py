@@ -673,6 +673,16 @@ def unread_exchange_senders(reader, db_path="pox.db"):
     return {r[0] for r in rows}
 
 
+def unread_exchanges(reader, db_path="pox.db"):
+    """reader 宛ての、まだ読んでいない発言がある申請（申請中だけ）。受信箱のお知らせと印（指示書107）に使う。
+    [{"other": 発言した相手, "applicant": 申請した人, "at": いちばん新しい発言の日時}]。文も数も返さない。"""
+    with _connect(db_path) as con:
+        rows = con.execute("SELECT x.from_subject, r.from_subject, MAX(x.created_at) FROM explanation_exchanges x "
+                           "JOIN explanation_renders r ON r.id = x.render_id WHERE x.to_subject=%s AND x.read_at IS NULL "
+                           "AND r.status='pending' GROUP BY x.from_subject, r.from_subject", (reader,)).fetchall()
+    return [{"other": r[0], "applicant": r[1], "at": r[2]} for r in rows]
+
+
 def count_rows(db_path="pox.db"):
     """テストと運用の確かめ用: 表ごとの行の数。"""
     with _connect(db_path) as con:

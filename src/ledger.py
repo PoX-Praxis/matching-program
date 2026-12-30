@@ -181,6 +181,8 @@ def approve(
     necessity_ref: str = None,
     offer_ref: str = None,
     element_ref: str = None,
+    on_requested=None,
+    on_established=None,
 ) -> dict:
     """
     from_id が to_id を承認する（成立の前段は connection_requests）。
@@ -206,18 +208,35 @@ def approve(
     指示書109 §3: 二人の鍵の中で行う。申請できない組（見送り・相手が終えた・相手が受けない）は何も書かずに
     reason（"declined" か "closed"。受けないのときも、その前の見送り・終わりと同じ値）を返す。申請が通ったら、
     申請した人の、相手についての印（終えた印・受けない印）を外す。断られたときは外さない。
+
+    指示書107（受信箱のお知らせ）: 同じ鍵の中で、この呼び出しが書いたものだけを知らせる。成立も申請の記録も変えない。
+      - on_requested(申請の id) … この呼び出しで新しい申請を書き、成立しなかったとき
+      - on_established(台帳の出来事) … この呼び出しで connection.established を書いたとき（最後のひと押し）
+    どちらも失敗しても承認は止めない（例外は受けて捨てる。呼んだ側がログに種類だけ残す）。
     """
     with pair_lock(from_id, to_id, db_path):
         return _approve_locked(from_id, to_id, match_run_id=match_run_id, predicted_role=predicted_role,
                                channel=channel, db_path=db_path, establish_hook=establish_hook,
                                ref_resolver=ref_resolver, require_grounding=require_grounding, message=message,
                                purpose_id=purpose_id, necessity_ref=necessity_ref, offer_ref=offer_ref,
-                               element_ref=element_ref)
+                               element_ref=element_ref, on_requested=on_requested, on_established=on_established)
+
+
+def _notify(cb, arg):
+    """お知らせの記録（指示書107）。失敗しても承認・接続の終わりを止めない。"""
+    if cb is None or arg is None:
+        return
+    try:
+        cb(arg)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _approve_locked(from_id, to_id, *, match_run_id, predicted_role, channel, db_path, establish_hook,
-                    ref_resolver, require_grounding, message, purpose_id, necessity_ref, offer_ref, element_ref):
+                    ref_resolver, require_grounding, message, purpose_id, necessity_ref, offer_ref, element_ref,
+                    on_requested=None, on_established=None):
     vid = _vessel_id(from_id, to_id)
+    new_id = None
 
     # すでに成立済み（active）なら冪等に返す（§5-6: active な間は1件のみ）。
     if _active_established(from_id, to_id, db_path=db_path):
@@ -236,12 +255,13 @@ def _approve_locked(from_id, to_id, *, match_run_id, predicted_role, channel, db
             (from_id, to_id, purpose_id or ""),
         ).fetchone()
         if not row:
+            new_id = f"cr_{uuid.uuid4().hex[:10]}"
             con.execute(
                 "INSERT INTO connection_requests "
                 "(id, from_subject, to_subject, necessity_id, status, created_at, responded_at, "
                 " predicted_role, channel, match_run_id, offer_message, purpose_id, necessity_ref, offer_ref, element_ref) "
                 "VALUES (%s,%s,%s,%s,'pending',%s,NULL,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (f"cr_{uuid.uuid4().hex[:10]}", from_id, to_id, None, _now(),
+                (new_id, from_id, to_id, None, _now(),
                  predicted_role, channel, match_run_id, (message or None),
                  purpose_id, necessity_ref, offer_ref, element_ref),
             )
@@ -259,6 +279,7 @@ def _approve_locked(from_id, to_id, *, match_run_id, predicted_role, channel, db
         ).fetchone()
 
     if not recip:
+        _notify(on_requested, new_id)
         return {"vessel_id": vid, "established": False}
 
     # ── 双方向が揃った ── 根拠の解決とゲート（§1）。
@@ -287,6 +308,7 @@ def _approve_locked(from_id, to_id, *, match_run_id, predicted_role, channel, db
     # §1-3: 新規接続は両者に profile.structured（根拠）が要る。無ければ成立させない。
     if require_grounding and (a_ref["profile_snapshot_hash"] is None
                               or b_ref["profile_snapshot_hash"] is None):
+        _notify(on_requested, new_id)
         return {"vessel_id": vid, "established": False, "reason": "missing_profile_structured"}
 
     # スナップショット結合（指示書12・timeline 用）。a_ref/b_ref とは別の情報。
@@ -311,7 +333,7 @@ def _approve_locked(from_id, to_id, *, match_run_id, predicted_role, channel, db
         ],
         "snapshots": {k: v for k, v in snaps.items() if v} or None,   # timeline 用（指示書12）
     }
-    le.append_event(from_id, "connection.established", payload, db_path=db_path)
+    ev = le.append_event(from_id, "connection.established", payload, db_path=db_path)
 
     # 前段の申請は成立に畳む（通常DB・削除自由）。
     with _connect(db_path) as con:
@@ -320,6 +342,7 @@ def _approve_locked(from_id, to_id, *, match_run_id, predicted_role, channel, db
             "WHERE (from_subject=%s AND to_subject=%s) OR (from_subject=%s AND to_subject=%s)",
             (_now(), from_id, to_id, to_id, from_id),
         )
+    _notify(on_established, ev)
     return {"vessel_id": vid, "established": True}
 
 
@@ -343,7 +366,7 @@ def _pair_events(a, b, db_path="pox.db"):
     return sorted(out, key=lambda e: e["seq"])
 
 
-def close_connection(a: str, b: str, by: str, db_path: str = "pox.db", block: bool = False) -> dict:
+def close_connection(a: str, b: str, by: str, db_path: str = "pox.db", block: bool = False, on_closed=None) -> dict:
     """by（a か b の本人）が、二人の接続を終える（指示書109 §2-2）。片方だけでできる。
 
     - connection.closed を 1 件だけ書く。中身は a・b（並べた順）と by（終えた人）。actor も by。理由は書かない（欄ごと無い）
@@ -351,6 +374,7 @@ def close_connection(a: str, b: str, by: str, db_path: str = "pox.db", block: bo
     - 台帳に書いた後に、終えた印（§3。通常DB）を書く。前に終えた後で印の記録だけが落ちていたら、もう一度押せば直る
     - block=True なら「今後は受けない」の印も（§2-1 の確認の欄）
     - つながっていない相手なら何も書かない（closed=False）
+    - on_closed(台帳の出来事)（指示書107）: この呼び出しで connection.closed を書いたときだけ、同じ鍵の中で呼ぶ。失敗しても止めない
     """
     if a == b or by not in (a, b):
         raise ValueError("終えるのは、接続の当事者の本人だけです")
@@ -369,6 +393,7 @@ def close_connection(a: str, b: str, by: str, db_path: str = "pox.db", block: bo
                 _set_mark(by, other, MARK_BLOCKED, _now(), db_path)
             else:                    # 前に終えていた（二度押し）：ページの［今後は受けない］と同じ決まり
                 _block_locked(by, other, db_path)
+        _notify(on_closed, res)
     return {"vessel_id": _vessel_id(a, b), "closed": res is not None}
 
 

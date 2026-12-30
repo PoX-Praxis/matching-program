@@ -195,7 +195,7 @@ def test_t302_no_reason(world):
 # ── 303 承認は受信箱だけ（マイページは「承認待ち N件」、プロフィールは受信箱へのリンク） ───────────────
 def test_t303_single_approval_place():
     inbox = TPL("inbox.html")
-    assert "<table>" in inbox and inbox.count("<table>") == 1                  # 表は未読メッセージだけ
+    assert "<table>" not in inbox                                              # 指示書107 §3: メッセージも行の一覧（表は使わない）
     assert 'onclick="doApprove(' in inbox and 'onclick="askDecline(this)"' in inbox
     assert "見送ると相手に伝わります。元に戻せません" in inbox
     cards = inbox[inbox.index("function renderApprovals("):inbox.index("function renderMessages(")]

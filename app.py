@@ -2409,6 +2409,9 @@ def post_approve():
         abort(400, "from_id と to_id が必要です")
     if from_id == to_id:
         abort(400, "自分自身は承認できません")
+    refused = _registration_refusal(from_id, to_id)     # 指示書106: 未登録の人の申請・承認は、記録する前に断る
+    if refused:
+        return refused
     # 申し出の文（指示書55 §3-5）: 任意・上限あり。受けた本人だけが読む（通常DB。台帳に書かない）。
     message = (body.get("message") or "").strip()
     if len(message) > OFFER_MESSAGE_MAX:
@@ -2496,6 +2499,47 @@ def post_approve():
                            supplement=supp, db_path=DB, private=body.get("explanation_private") is True)
         _record_explanation_agreement(pend["id"])
     return jsonify(result), 200
+
+
+def _registration_refusal(me, other):
+    """指示書106 §2・§3: 申請・承認の前の登録の確かめ。断るなら (応答, 409/503)、通すなら None。何も記録しない。
+
+    - 判定は `registration`（台帳の profile.structured）。読めなければ 503 profile_check_failed（未登録と見なさない）
+    - 承認＝相手からの申請（pending）があるとき。申請＝それ以外
+    - 自分が未登録 → profile_required（申請は文1・承認は「承認するには…」）。相手が未登録 → other_profile_required
+      （承認は文3・申請は「この人は、まだ…」）
+    - 成立済み・見送りの組は前のまま（approve() が冪等に返す・declined）。見送り・取り下げの口は通らない"""
+    import registration as REG
+    from ledger import connection_state, pending_directions
+    try:
+        if connection_state(me, other, db_path=DB) not in ("none", "pending_out", "pending_in"):
+            return None
+        _out, approving = pending_directions(me, other, db_path=DB)
+    except Exception:  # noqa: BLE001
+        return jsonify({"error": "profile_check_failed", "message": REG.TEXT["check_failed"]}), 503
+    st = REG.states([me, other], db_path=DB)
+    if REG.UNKNOWN in (st.get(me), st.get(other)):
+        return jsonify({"error": "profile_check_failed", "message": REG.TEXT["check_failed"]}), 503
+    if st[me] == REG.UNREGISTERED:
+        return jsonify({"error": "profile_required",
+                        "message": REG.TEXT["approve_need" if approving else "apply_need"]}), 409
+    if st[other] == REG.UNREGISTERED:
+        return jsonify({"error": "other_profile_required",
+                        "message": REG.TEXT["inbox_other_none" if approving else "other_none"]}), 409
+    return None
+
+
+def _reg_flag(state):
+    """登録の状態を画面に渡す形に: 登録済み True・未登録 False・分からない None（画面は自分で判定しない）。"""
+    import registration as REG
+    return {REG.REGISTERED: True, REG.UNREGISTERED: False}.get(state)
+
+
+@app.context_processor
+def _registration_text():
+    """指示書106 の画面の文（`registration.TEXT` の 1 か所）を、テンプレートに REG_TEXT として渡す。"""
+    import registration as REG
+    return {"REG_TEXT": REG.TEXT}
 
 
 def _checked_card(view):
@@ -3518,7 +3562,10 @@ def connection_state_route():
     if not other:
         return jsonify({"error": "with が必要です"}), 400
     from ledger import connection_state
-    return jsonify({"state": connection_state(me, other, db_path=DB)}), 200
+    import registration as REG
+    st = REG.states([me, other], db_path=DB)                # 指示書106: 画面は、この「はい・いいえ」を読むだけ
+    return jsonify({"state": connection_state(me, other, db_path=DB),
+                    "me_registered": _reg_flag(st.get(me)), "other_registered": _reg_flag(st.get(other))}), 200
 
 
 @app.get("/api/my/offers")
@@ -3533,8 +3580,11 @@ def my_received_offers():
     ones = {i: _one_liner_of(i) for i in ids}                    # 受信箱のカードの見出し（指示書63 段階1 §4-2）
     _mark_noindex()
     unread = _xs.unread_exchange_senders(me, db_path=DB)          # 新しいやり取りの印（指示書74 §1-1。件数は出さない）
+    import registration as REG
+    reg = REG.states(ids, db_path=DB)                              # 申請した人が登録済みか（指示書106 §3）
     return jsonify([{**o, "from_name": names.get(o["from"], UNNAMED_LABEL),
-                     "from_one_liner": ones.get(o["from"], ""), "new_exchange": o["from"] in unread} for o in offers]), 200
+                     "from_one_liner": ones.get(o["from"], ""), "new_exchange": o["from"] in unread,
+                     "from_registered": _reg_flag(reg.get(o["from"]))} for o in offers]), 200
 
 
 def _one_liner_of(sid):
@@ -3783,6 +3833,16 @@ def api_my_vessels():
         v["founder_name"] = names.get(v.get("founder"), UNNAMED_LABEL)
         for j in (v.get("joins") or []):
             j["joiner_name"] = names.get(j.get("joiner"), UNNAMED_LABEL)
+    # 成立していない組だけ、二人が登録済みか（指示書106 §3: 「処理中」の代わりの文を画面が選ぶ）
+    open_ = [v for v in mine if not v.get("is_connected")]
+    if open_:
+        import registration as REG
+        def _other(v):
+            return (v.get("joins") or [{}])[0].get("joiner") if v.get("founder") == my_id else v.get("founder")
+        reg = REG.states([my_id] + [_other(v) for v in open_], db_path=DB)
+        for v in open_:
+            v["self_registered"] = _reg_flag(reg.get(my_id))
+            v["other_registered"] = _reg_flag(reg.get(_other(v)))
     return jsonify(mine)
 
 

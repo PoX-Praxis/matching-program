@@ -61,6 +61,11 @@
   .mypage .ok  { color:var(--ok-text); font-weight:bold; }
   .mypage .err { color:var(--error-text); }
   .mypage .muted { color:var(--text-muted); font-size:12.5px; }
+  /* 指示書106 §4: プロフィールがまだ無い人の画面（通常の文字の色）。押せる所は 44px 以上 */
+  .mypage .mp-none{font-size:14.5px;line-height:1.8;margin:8px 0 18px}
+  .mypage .mp-reg-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 24px;box-sizing:border-box;
+    background:var(--accent);color:var(--on-accent);border-radius:var(--radius);font-size:14px;font-weight:bold;text-decoration:none}
+  .mypage .mp-dir-link{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:var(--link);text-decoration:none}
 </style>
 {% include "_profile_view.html" %}
 {% include "_trajectory.html" %}
@@ -68,6 +73,14 @@
 {% block content %}
 <a href="/" class="back">← トップに戻る</a>
 <div id="loading">読み込み中です</div>
+
+<!-- 指示書106 §4: プロフィールがまだ無い人（/api/profile が 404 のときだけ）。文は src/registration.py の 1 か所 -->
+<main id="noProfile" class="mypage" style="display:none">
+  <h1>{{ REG_TEXT.mypage_head }}</h1>
+  <p class="mp-none">{{ REG_TEXT.mypage_none }}</p>
+  <p><a class="mp-reg-btn" href="/register">{{ REG_TEXT.register }}</a></p>
+  <p><a class="mp-dir-link" href="/connect">{{ REG_TEXT.see_directory }}</a></p>
+</main>
 
 <main id="main" class="mypage pv" style="display:none">
 
@@ -106,6 +119,7 @@ const params = new URLSearchParams(location.search);
 // 同一性の根拠はセッション（サーバーが /api/me で返す）。URL の ?id= は初期表示のヒントに
 // すぎず、認可には使わない。init() で必ずセッションの id に正規化する（指示書25 §2-2）。
 let myId = params.get("id");
+const REG_TEXT = {{ REG_TEXT|tojson }};     // 指示書106 の文（src/registration.py の 1 か所）
 
 // 認証ゲート（指示書22/25）。401→/login（元画面へ）・403→権限表示。共通ハンドラに委譲。
 function handleAuth(res) {
@@ -178,8 +192,13 @@ async function init() {
     const profileRes = await fetch(`/api/profile/${encodeURIComponent(myId)}`);
     if (profileRes.status === 401) { PoX.loginRedirect(); return; }
     if (!profileRes.ok) {
-      document.getElementById("loading").innerHTML =
-        `<span style="color:var(--error-text)">プロフィールが見つかりません。<a href="/">トップ</a>に戻って登録してください。</span>`;
+      // 指示書106 §4: 404（プロフィールがまだ無い）のときだけ、登録の案内（赤字にしない）。ほかの失敗は「読み込めませんでした…」
+      if (profileRes.status === 404) {
+        document.getElementById("loading").style.display = "none";
+        document.getElementById("noProfile").style.display = "block";
+      } else {
+        document.getElementById("loading").innerHTML = `<span style="color:var(--error-text)">${escHtml(REG_TEXT.load_failed)}</span>`;
+      }
       return;
     }
     const pv = await profileRes.json();
@@ -220,9 +239,7 @@ async function init() {
     loadMustEditor();          // 欠かせない要素（表示だけ・v5 の人だけ。指示書70 §4-2）
     loadTimeline(myId, myId);  // 軌跡（本人ビュー）
   } catch (e) {
-    document.getElementById("loading").innerHTML =
-      `<span style="color:var(--error-text)">読み込みに失敗しました（${escHtml(String(e && e.message || e))}）。`
-      + `<a href="#" onclick="location.reload();return false">再読み込み</a></span>`;
+    document.getElementById("loading").innerHTML = `<span style="color:var(--error-text)">${escHtml(REG_TEXT.load_failed)}</span>`;   // 指示書106 §4
   }
 }
 
@@ -397,6 +414,11 @@ function renderConnections(vessels, myId, declined) {
       badge = `<span class="badge-wait">⏳ 申請済み（${escHtml(oname)} の承認待ち）</span>`
             + `<span class="mp-new-exchange" data-other="${escHtml(other)}" style="display:none;margin-left:8px;font-size:12px;color:var(--link)">新しいやり取りがあります</span>`;
       action = `<button class="pv-btn" onclick="withdrawReq('${eo}', this)">取り下げる</button>`;
+    } else if (iApproved && theyApproved && v.other_registered === false) {
+      badge = `<span class="badge-wait">⏳ ${escHtml(REG_TEXT.wait_other)}</span>`;            // 指示書106 §3（サーバーの判定）
+    } else if (iApproved && theyApproved && v.other_registered === true && v.self_registered === true) {
+      // 二人とも承認して、二人とも登録済みなのに成立していない組（指示書106 §3。登録で自動では成立させない）
+      badge = `<a class="badge-wait" href="/inbox?from=${encodeURIComponent(other)}">${escHtml(REG_TEXT.approve_again)}</a>`;
     } else {
       badge = `<span class="badge-wait">⏳ 処理中</span>`;
     }

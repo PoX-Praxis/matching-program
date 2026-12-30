@@ -26,6 +26,9 @@
   .ok  { color: var(--ok-text); font-weight: bold; }
   .err { color: var(--error-text); }
   #loading { color: var(--text-muted); margin-top: 40px; }
+  /* 指示書106 §2: 足したボタンは押せる所を 44px 以上に */
+  .btn-tap { min-height: 44px; text-decoration: none; box-sizing: border-box; }
+  #regBox p { font-size: 14px; line-height: 1.7; margin: 0 0 10px; }
 </style>
 {% include "_profile_view.html" %}
 {% include "_trajectory.html" %}
@@ -69,16 +72,23 @@
          指示書63 段階1 §4-3）。申し出の文・根拠は受信箱で見る。 -->
     <p id="inboxLink" style="display:none;margin:0 0 10px;font-size:14px">申し出が届いています →
       <a href="/inbox">受信箱で応える</a></p>
+    <!-- 指示書106 §2: 自分のプロフィールが未登録のとき（サーバーの判定）。書く欄の代わりに、登録が要ることと登録へのボタン -->
+    <div id="regBox" style="display:none;margin-bottom:10px">
+      <p id="regText"></p>
+      <a class="btn btn-connect btn-tap" href="/register">{{ REG_TEXT.register }}</a>
+    </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap" id="connectActions">
+      <!-- 指示書106 §2: ログインしていないときは、これだけ（押すとログインへ。終われば、この画面に戻る） -->
+      <button class="btn btn-connect btn-tap" id="btnLogin" style="display:none" onclick="PoX.loginRedirect()">{{ REG_TEXT.login_to_offer }}</button>
       <button class="btn btn-connect" id="btnOffer" onclick="doConnect(this)">つながりたいと伝える</button>
       <button class="btn btn-connect" id="btnExplainOffer" style="display:none" onclick="doConnect(this)">内容を確認して申請する</button>
     </div>
-    <div style="display:none">
-      <button class="btn btn-msg" id="btnWithdraw" style="display:none" onclick="doWithdraw(this)">取り下げる</button>
-      <button class="btn btn-msg" id="btnDm" style="display:none" onclick="sendMsg()">メッセージを送る</button>
+    <!-- 申請の後・つながった後のボタン。並べ方は上の connectActions と同じ（指示書106 の直し：指示書69 順3 から、この枠が
+         display:none のままで、二つのボタンが見えなかった。どの状態で出すかは refreshConnectState のまま） -->
+    <div style="display:flex;gap:10px;flex-wrap:wrap" id="stateActions">
+      <button class="btn btn-msg btn-tap" id="btnWithdraw" style="display:none" onclick="doWithdraw(this)">取り下げる</button>
+      <button class="btn btn-msg btn-tap" id="btnDm" style="display:none" onclick="sendMsg()">メッセージを送る</button>
     </div>
-    <!-- 未ログイン時の注記（指示書37 §4）。ボタンは活性のまま・押下でログイン導線へ。 -->
-    <p id="loginNote" style="display:none;font-size:13px;color:var(--text-muted);margin:8px 0 0">つながる・メッセージにはログインが必要です。</p>
     <div id="notice"></div>
     <!-- 承認までのやり取り（指示書74 §3）。申請中は書ける。承認の後は、承認時の説明と一緒に読むだけ。 -->
     <div id="exchangeBox" style="display:none"></div>
@@ -93,6 +103,7 @@
 <script>
 // 表示している人の subject_id はサーバーが渡す（URL は /u/<ハンドル>。アドレス欄に生 id を出さない）。
 const profileId = {{ profile_subject|tojson }};
+const REG_TEXT = {{ REG_TEXT|tojson }};     // 指示書106 の文（src/registration.py の 1 か所）
 
 async function init() {
   // 「自分のプロフィールならマイページへ」の判定はセッション基準（指示書26）。
@@ -121,8 +132,9 @@ async function init() {
 
   // 他人のプロフィール（未ログイン含む）は接続ブロックを表示（差3）。
   document.getElementById("connectBlock").style.display = "block";
-  if (!sid) { document.getElementById("loginNote").style.display = "block";
-              document.getElementById("offerBox").style.display = "block"; return; }
+  // ログインしていなければ、書く欄も目的の欄も出さず、ログインへ進むボタンだけ（指示書106 §2。前は指示書37 §4 の注記と欄）
+  if (!sid) { document.getElementById("btnOffer").style.display = "none";
+              document.getElementById("btnLogin").style.display = ""; return; }
   refreshConnectState();
 }
 
@@ -131,13 +143,25 @@ async function init() {
    connected → メッセージ（DM は成立後だけ）
    declined_out → 「今回は見送られました」／declined_in → 見送った相手（どちらも、作り直すまで申し出られない） */
 async function refreshConnectState() {
-  let state = "none";
+  let state = "none", meRegistered = null;
   try {
     const r = await fetch(`/api/connections/state?with=${encodeURIComponent(profileId)}`);
-    if (r.ok) state = (await r.json()).state || "none";
+    if (r.ok) { const d = await r.json(); state = d.state || "none"; meRegistered = d.me_registered; }
   } catch (e) { /* 既定のまま */ }
   const $ = id => document.getElementById(id);
   const show = (id, on) => { $(id).style.display = on ? "" : "none"; };
+  // 指示書106 §2: 自分が未登録（サーバーが false と返したときだけ。分からないときは今のまま）。申し出る前は文1、
+  // 申請の後は「申請済みです…」の代わりに文2。どちらも登録へのボタン。申し出の欄・説明・根拠は出さない
+  const unregistered = meRegistered === false && (state === "none" || state === "pending_out");
+  show("regBox", unregistered);
+  if (unregistered) {
+    $("regText").textContent = state === "none" ? REG_TEXT.apply_need : REG_TEXT.applied_wait;
+    ["previewBox", "explainBox", "offerBox", "btnOffer", "btnExplainOffer", "inboxLink", "btnDm", "exchangeBox"].forEach(id => show(id, false));
+    show("btnWithdraw", state === "pending_out");
+    $("notice").className = ""; $("notice").textContent = "";
+    explainDigest = null;
+    return;
+  }
   $("btnOffer").disabled = false;
   $("btnExplainOffer").disabled = false;
   // 申し出る前の根拠（指示書65B-4）。見送りが効いている相手には出さない（サーバーも 403）。
@@ -240,6 +264,11 @@ async function doConnect(btn) {
     const aData = await aRes.json();
     if (!aRes.ok) {
       if (aData.error === "declined") { refreshConnectState(); return; }   // 見送られている（画面の状態を合わせる）
+      if (aData.error === "profile_required") { refreshConnectState(); return; }   // 自分が未登録（文1 の表示へ。指示書106）
+      if (aData.error === "other_profile_required" || aData.error === "profile_check_failed") {   // 相手が未登録・判定を読めない
+        notice.className = ""; notice.textContent = aData.message;
+        if (btn) btn.disabled = false; return;
+      }
       if (aData.error === "explanation_changed") {          // 説明が新しくなった。読み直してから申請する
         notice.className = "err"; notice.textContent = aData.message;
         if (btn) btn.disabled = false; refreshConnectState(); return;

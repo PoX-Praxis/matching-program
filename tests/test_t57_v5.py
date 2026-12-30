@@ -221,6 +221,8 @@ def world(db, monkeypatch):
                                             ("will_symmetric", "will_passage", "state_passage", "necessity_query")})
     for sid in ("me", "c2"):
         _confirm(sid, _doc())
+    from t106_register import register
+    register("c1")                            # 指示書106: v4 の c1 も登録した人にする（申請の相手になるため。準備だけ）
     # 文ベクトルを合成で上書き: me の p1 は [1,0] を、p2 は [0,1] を必要とする。c2 は [0,1] を与える
     def put(kind, ref, vecs):
         texts = [t for t, _ in v5.get_sentence_vectors(kind, ref, MODEL_TAG, db_path=db)] or [f"{ref}{i}" for i in range(len(vecs))]

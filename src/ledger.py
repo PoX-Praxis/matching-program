@@ -361,6 +361,17 @@ def connection_state(me: str, other: str, db_path: str = "pox.db") -> str:
     return "none"
 
 
+def pending_directions(me: str, other: str, db_path: str = "pox.db") -> tuple:
+    """(me→other の申請があるか, other→me の申請があるか)。読むだけ。申請か承認かを分けるのに使う（指示書106 §2・§3。
+    二人とも承認して成立していない組は (True, True)）。"""
+    with _connect(db_path) as con:
+        rows = con.execute("SELECT DISTINCT from_subject FROM connection_requests WHERE status='pending' AND "
+                           "((from_subject=%s AND to_subject=%s) OR (from_subject=%s AND to_subject=%s))",
+                           (me, other, other, me)).fetchall()
+    froms = {r[0] for r in rows}
+    return me in froms, other in froms
+
+
 def is_connected(a: str, b: str, db_path: str = "pox.db") -> bool:
     """成立していて終了していない接続があるか（DM の可否に使う。指示書55 §0-10）。"""
     return _active_established(a, b, db_path=db_path)

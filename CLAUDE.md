@@ -228,6 +228,12 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 照合の組は `_v5_match_response` で引ける（保存した数値だけ・向きがある・presentation_log に書く所を分ける）。予定の並びは `Q.pending` の 1 か所で優先の列を足せる。drain は始めに一覧を取る
   - 待ちが長いとき：AI が止まっていれば予定に残るだけ。届くが切れるときは先頭の組が 5 回で held になるまで後ろが進まない（架空の 3 組・11 回で確かめた）
   - 決めること 18 件は報告の最後の表
+- [ ] 指示書106（未登録の人の申請を止める・ログインの後の画面）は順0・順1 を報告して止まった（`docs/reports/106.md`・PR #258）。**マージは KAORU が順0 の人数を見た後**（0 人でなければ相談）
+  - 人数は KAORU が PC で `py scripts\t106_count.py`（読み取り専用・数だけ。接続先は画面で聞く）。Code は本番の DB につながない
+  - 判定は `src/registration.py` の 1 つ（台帳の profile.structured・v4/v5 を分けない・読めなければ「分からない」で未登録と見なさない）。画面はサーバーの true／false／null を読むだけ。文は `registration.TEXT`（テンプレートには REG_TEXT）
+  - `/approve` は記録の前に断る（profile_required・other_profile_required は 409、profile_check_failed は 503）。成立の条件・台帳は変えていない。「承認しました」は消した
+  - 前のテストの準備の登録は `tests/t106_register.py`、直した 3 つのテンプレートの読み替えは `tests/t106_screens.py`。画面の写しは `local/t106_shots/`
+  - 追補（報告106 §8）：プロフィールの［取り下げる］［メッセージを送る］の枠が display:none だった（指示書69 順3 から）のを直した（`stateActions`）。見えるかのテストは 779（node・CI でも）・780（ブラウザ・CI では飛ぶ）
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

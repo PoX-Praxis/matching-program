@@ -35,6 +35,9 @@
   a { color: var(--link); }
   .subject-id { color: var(--text-muted); font-size: 12px; font-family: ui-monospace,SFMono-Regular,Menlo,monospace; }
   #loading { color: var(--text-muted); margin-top: 40px; }
+  /* 指示書106 §3: 申請した人が未登録の詳細と、承認できなかったときの一文。押せる所は 44px 以上 */
+  .ib-unreg-note, .ib-approve-note { font-size: 14px; line-height: 1.7; margin: 12px 0 0; }
+  .ib-unreg .ib-actions button { min-height: 44px; }
   /* d101-v1 { */
   /* 指示書101 §3: 保存した表示が d101-v1 の申請だけ、詳細の画面を新しい形にする（.ib-d101 の中だけ）。
      スマホの幅（390px）で横にはみ出さない・押す所の高さは 44px 以上。ボタンは同じ幅・同じ高さで縦に並べる */
@@ -97,6 +100,7 @@
 <script>
 const params = new URLSearchParams(location.search);
 let myId = params.get("id");
+const REG_TEXT = {{ REG_TEXT|tojson }};     // 指示書106 の文（src/registration.py の 1 か所）
 const detailFrom = params.get("from");      // 詳細（承認）画面を開く相手（一覧の行から）
 
 async function init() {
@@ -185,6 +189,7 @@ function renderDetail(offers, from) {
   const o = byPerson(offers).get(from);
   if (!o) { el.innerHTML = `<p class="ib-empty">この申請は見つかりません（承認・見送り・取り下げの後かもしれません）</p>`; return; }
   const oid = escHtml(o.from);
+  if (o.from_registered === false) { renderUnregisteredDetail(el, o); return; }   // 指示書106 §3（サーバーの判定）
   el.innerHTML = `<div class="ib-card" data-other="${oid}">
       <div class="ib-head"><a href="/profile/${encodeURIComponent(o.from)}">${escHtml(o.from_name)}</a> さんから申請が届きました</div>
       <p class="ib-when">${escHtml(mdOf(o.at))}</p>
@@ -216,6 +221,32 @@ function renderDetail(offers, from) {
     if (await loadIncomingExplanation(card, from, o)) return;
     card.querySelector(".ib-reason").innerHTML = PoXReason.approvalHtml(await PoXReason.fetchReason(from));
   })();
+}
+
+/* 指示書106 §3: 申請した人がまだプロフィールを登録していない。［承認する］と確認のチェックは出さず、文3 を出す。
+   申し出の文と［見送る］（確認・補足は前のまま）は残す。名前からプロフィールへのリンクは出さない。
+   登録が済むと、サーバーの判定が変わり、いつもの承認の画面に戻る */
+function renderUnregisteredDetail(el, o) {
+  const oid = escHtml(o.from);
+  el.innerHTML = `<div class="ib-card ib-unreg" data-other="${oid}">
+      <div class="ib-head">${escHtml(o.from_name)} さんから申請が届きました</div>
+      <p class="ib-when">${escHtml(mdOf(o.at))}</p>
+      <div class="ib-offer">${o.messages.map(m => PoXReason.offerHtml(m)).join("")}</div>
+      <p class="ib-unreg-note">${escHtml(REG_TEXT.inbox_other_none)}</p>
+      <div class="ib-actions">
+        <button class="ib-decline" onclick="askDecline(this)">見送る</button>
+      </div>
+      <div class="ib-confirm" style="display:none">
+        <p>見送ると相手に伝わります。元に戻せません</p>
+        <div class="ib-decline-note" style="display:none">
+          <label>見送りに添える補足（任意・400 字まで）。申請した人に一度だけ届けて、消します。承認までのやり取りは消えます。</label>
+          <textarea maxlength="400" rows="2"></textarea></div>
+        <div class="ib-actions">
+          <button class="ib-decline-go" onclick="doDecline('${oid}', this)">見送る</button>
+          <button class="ib-decline" onclick="cancelDecline(this)">やめる</button>
+        </div>
+      </div>
+    </div>`;
 }
 
 async function loadIncomingExplanation(card, other, o) {
@@ -339,6 +370,19 @@ function renderMessages(convs) {
   }).join("");
 }
 
+/* 承認できなかったときの一文を、詳細の画面の［承認する］の上に出す（指示書106 §3。画面は移らない） */
+function showApproveNote(card, text) {
+  if (!card) { alert(text); return; }
+  let p = card.querySelector(".ib-approve-note");
+  if (!p) {
+    p = document.createElement("p");
+    p.className = "ib-approve-note"; p.setAttribute("role", "status");
+    const acts = card.querySelector(".ib-actions");
+    acts.parentNode.insertBefore(p, acts);
+  }
+  p.textContent = text;
+}
+
 async function doApprove(otherId, btn) {
   const sid = await PoX.me();                       // 同一性はセッション（§2）
   if (!sid) { PoX.loginRedirect(); return; }
@@ -356,12 +400,15 @@ async function doApprove(otherId, btn) {
     });
     if (PoX.handle(res)) { if (btn) btn.disabled = false; return; }
     const data = await res.json();
-    if (!res.ok) { alert("エラー: " + (data.error || res.status)); if (btn) btn.disabled = false; return; }
-    if (data.established) {
-      alert(`接続成立！`);
-    } else {
-      alert(`承認しました`);
+    if (!res.ok && ["profile_required", "other_profile_required", "profile_check_failed"].includes(data.error)) {
+      showApproveNote(card, data.message); if (btn) btn.disabled = false; return;   // 登録の確かめで断られた（指示書106）
     }
+    if (!res.ok) { alert("エラー: " + (data.error || res.status)); if (btn) btn.disabled = false; return; }
+    if (!data.established) {
+      // 指示書106 §3: 成立しなかったときは、承認が済んだかのような文を出さない。詳細の画面に留まる
+      showApproveNote(card, REG_TEXT.not_yet); if (btn) btn.disabled = false; return;
+    }
+    alert(`接続成立！`);
     location.href = "/inbox";                        // 受信箱（一覧）に戻る
   } catch (e) {
     alert("通信エラーが発生しました。時間をおいて再度お試しください。");

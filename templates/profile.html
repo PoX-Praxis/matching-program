@@ -29,6 +29,18 @@
   /* 指示書106 §2: 足したボタンは押せる所を 44px 以上に */
   .btn-tap { min-height: 44px; text-decoration: none; box-sizing: border-box; }
   #regBox p { font-size: 14px; line-height: 1.7; margin: 0 0 10px; }
+  /* 指示書109 §2-1・§4・§5: 接続を終える（目立たせない）・確認（ページの中・1 回）・受けない */
+  .btn-quiet { background: none; border: none; color: var(--text-sub); font-size: 13px; font-weight: normal; text-decoration: underline;
+    padding: 0 4px; cursor: pointer; display: inline-flex; align-items: center; }
+  #closeRow { margin-top: 6px; }
+  #closeBox { border: 1px solid var(--line-strong); border-radius: 6px; padding: 14px; margin-top: 10px; font-size: 13.5px; line-height: 1.7; }
+  #closeBox .cl-h { font-size: 15px; font-weight: bold; margin: 0 0 6px; }
+  #closeBox ul { margin: 0 0 10px; padding-left: 1.2em; }
+  #closeBox label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+  #closeBox label input { width: 20px; height: 20px; flex: none; }
+  #closeBox .cl-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+  #blockLine { margin-top: 8px; font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  #blockApplyNote { font-size: 12.5px; color: var(--text-sub); margin: 0 0 8px; }
 </style>
 {% include "_profile_view.html" %}
 {% include "_trajectory.html" %}
@@ -60,6 +72,7 @@
     </div>
     <!-- 申し出の文（任意・400 字まで）。受け取った本人だけが読める。接続前は申し出だけを送れる（DM は成立後）。 -->
     <div id="offerBox" style="display:none;margin-bottom:10px">
+      <p id="blockApplyNote" style="display:none">{{ CONN_TEXT.blocking_apply }}</p>
       <!-- どの目的の申し出か（指示書57。自分の目的が 2 つ以上あるときだけ選ぶ） -->
       <div id="purposeRow" style="display:none;margin-bottom:6px">
         <label for="offerPurpose" style="font-size:12px;color:var(--text-sub)">どの目的の申し出ですか</label>
@@ -89,7 +102,26 @@
       <button class="btn btn-msg btn-tap" id="btnWithdraw" style="display:none" onclick="doWithdraw(this)">取り下げる</button>
       <button class="btn btn-msg btn-tap" id="btnDm" style="display:none" onclick="sendMsg()">メッセージを送る</button>
     </div>
+    <!-- 指示書109 §2-1: つながっているときだけ、［メッセージを送る］の下に目立たない［接続を終える］。押すとページの中で 1 回だけ確かめる -->
+    <div id="closeRow" style="display:none">
+      <button class="btn-quiet btn-tap" id="btnClose" onclick="askClose()">{{ CONN_TEXT.close_btn }}</button>
+    </div>
+    <div id="closeBox" style="display:none" role="group" aria-labelledby="closeHead">
+      <p class="cl-h" id="closeHead"></p>
+      <ul id="closePoints"></ul>
+      <label><input type="checkbox" id="closeBlock"><span>{{ CONN_TEXT.block_check }}</span></label>
+      <div class="cl-actions">
+        <button class="btn btn-msg btn-tap" id="btnCloseGo" onclick="doClose(this)">{{ CONN_TEXT.close_btn }}</button>
+        <button class="btn btn-msg btn-tap" onclick="cancelClose()">{{ CONN_TEXT.close_cancel }}</button>
+      </div>
+    </div>
     <div id="notice"></div>
+    <!-- 指示書109 §4-1 の 3・§5: 見送った後・終えた後の［今後は受けない］と、受けないにしている間の文・［解除する］ -->
+    <div id="blockLine" style="display:none">
+      <span id="blockText"></span>
+      <button class="btn-quiet btn-tap" id="btnBlock" style="display:none" onclick="doBlock(this)">{{ CONN_TEXT.block_btn }}</button>
+      <button class="btn-quiet btn-tap" id="btnUnblock" style="display:none" onclick="doUnblock(this)">{{ CONN_TEXT.unblock }}</button>
+    </div>
     <!-- 承認までのやり取り（指示書74 §3）。申請中は書ける。承認の後は、承認時の説明と一緒に読むだけ。 -->
     <div id="exchangeBox" style="display:none"></div>
   </div>
@@ -104,6 +136,7 @@
 // 表示している人の subject_id はサーバーが渡す（URL は /u/<ハンドル>。アドレス欄に生 id を出さない）。
 const profileId = {{ profile_subject|tojson }};
 const REG_TEXT = {{ REG_TEXT|tojson }};     // 指示書106 の文（src/registration.py の 1 か所）
+const CONN_TEXT = {{ CONN_TEXT|tojson }};   // 指示書109 の文（src/connection_text.py の 1 か所）
 
 async function init() {
   // 「自分のプロフィールならマイページへ」の判定はセッション基準（指示書26）。
@@ -142,20 +175,35 @@ async function init() {
    none → 申し出（文は任意）／pending_out → 「申請済み」＋取り下げ／pending_in → 受信箱へのリンク（承認は受信箱だけ）
    connected → メッセージ（DM は成立後だけ）
    declined_out → 「今回は見送られました」／declined_in → 見送った相手（どちらも、作り直すまで申し出られない） */
+let otherName = "";
 async function refreshConnectState() {
-  let state = "none", meRegistered = null;
+  let state = "none", meRegistered = null, blocking = false, canBlock = false;
   try {
     const r = await fetch(`/api/connections/state?with=${encodeURIComponent(profileId)}`);
-    if (r.ok) { const d = await r.json(); state = d.state || "none"; meRegistered = d.me_registered; }
+    if (r.ok) {
+      const d = await r.json(); state = d.state || "none"; meRegistered = d.me_registered;
+      blocking = d.blocking === true; canBlock = d.can_block === true; otherName = d.other_name || "";
+    }
   } catch (e) { /* 既定のまま */ }
   const $ = id => document.getElementById(id);
   const show = (id, on) => { $(id).style.display = on ? "" : "none"; };
+  // 指示書109: 自分が接続を終えた相手（closed_out）には、いつもの申請の欄を出す（いつでも申請できる）
+  const offerable = state === "none" || state === "closed_out";
+  // 見送り・接続の終わり・受けない（§3）の間は、説明も根拠も出さない（サーバーも出さない）
+  const quiet = ["declined_out", "declined_in", "closed_in", "closed_out"].includes(state) || blocking;
+  show("closeRow", state === "connected");
+  if (state !== "connected") show("closeBox", false);
+  show("blockLine", blocking || canBlock);
+  $("blockText").textContent = blocking ? CONN_TEXT.blocking : "";
+  show("btnBlock", !blocking && canBlock);
+  show("btnUnblock", blocking);
+  show("blockApplyNote", blocking && offerable);
   // 指示書106 §2: 自分が未登録（サーバーが false と返したときだけ。分からないときは今のまま）。申し出る前は文1、
   // 申請の後は「申請済みです…」の代わりに文2。どちらも登録へのボタン。申し出の欄・説明・根拠は出さない
-  const unregistered = meRegistered === false && (state === "none" || state === "pending_out");
+  const unregistered = meRegistered === false && (offerable || state === "pending_out");
   show("regBox", unregistered);
   if (unregistered) {
-    $("regText").textContent = state === "none" ? REG_TEXT.apply_need : REG_TEXT.applied_wait;
+    $("regText").textContent = offerable ? REG_TEXT.apply_need : REG_TEXT.applied_wait;
     ["previewBox", "explainBox", "offerBox", "btnOffer", "btnExplainOffer", "inboxLink", "btnDm", "exchangeBox"].forEach(id => show(id, false));
     show("btnWithdraw", state === "pending_out");
     $("notice").className = ""; $("notice").textContent = "";
@@ -166,14 +214,14 @@ async function refreshConnectState() {
   $("btnExplainOffer").disabled = false;
   // 申し出る前の根拠（指示書65B-4）。見送りが効いている相手には出さない（サーバーも 403）。
   // 接続の説明（指示書68）が出る組では、その欄の代わりに説明を出す（フラグが off なら今と同じ）。
-  if (state !== "declined_out" && state !== "declined_in") {
+  if (!quiet) {
     if (await loadExplanation()) show("previewBox", false); else { show("explainBox", false); loadPreview(); }
   } else { show("previewBox", false); show("explainBox", false); explainDigest = null; }
-  const withExplain = !!explainDigest && state === "none";
-  show("btnOffer", state === "none" && !withExplain);
+  const withExplain = !!explainDigest && offerable;
+  show("btnOffer", offerable && !withExplain);
   show("btnExplainOffer", withExplain);
-  show("offerBox", state === "none");
-  if (state === "none") loadMyPurposes();
+  show("offerBox", offerable);
+  if (offerable) loadMyPurposes();
   show("btnWithdraw", state === "pending_out");
   show("btnDm", state === "connected");
   show("inboxLink", state === "pending_in");
@@ -183,9 +231,58 @@ async function refreshConnectState() {
   else show("exchangeBox", false);
   notice.textContent = state === "pending_out" ? "申請済みです。相手の承認をお待ちください。"
                      : state === "connected" ? "つながっています。"
-                     : state === "declined_out" ? "今回は見送られました。どちらかがプロフィールを作り直すと、もう一度申し出られます。"
-                     : state === "declined_in" ? "この人からの申し出を見送りました。どちらかがプロフィールを作り直すと、申し出られるようになります。"
-                     : "";
+                     : (CONN_TEXT[state] || "");         // declined_out・declined_in・closed_in・closed_out（指示書109 §5）
+}
+
+/* 指示書109 §2-1: 接続を終える確認（ページの中・1 回だけ。ブラウザの確認の窓は使わない）。「今後は受けない」は最初は入っていない */
+function askClose() {
+  const name = (otherName || "") + " さん";
+  document.getElementById("closeHead").textContent = CONN_TEXT.close_head.replace("{name}", name);
+  document.getElementById("closePoints").innerHTML =
+    CONN_TEXT.close_points.map(t => `<li>${escHtml(t.replace("{name}", name))}</li>`).join("");
+  document.getElementById("closeBlock").checked = false;
+  document.getElementById("closeRow").style.display = "none";
+  document.getElementById("closeBox").style.display = "";
+  document.getElementById("btnCloseGo").disabled = false;
+}
+
+function cancelClose() {
+  document.getElementById("closeBox").style.display = "none";
+  document.getElementById("closeRow").style.display = "";
+}
+
+async function doClose(btn) {
+  if (btn) btn.disabled = true;
+  const block = document.getElementById("closeBlock").checked === true;
+  try {
+    const r = await fetch("/api/connections/close", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ to_id: profileId, block })});
+    if (PoX.handle(r)) { if (btn) btn.disabled = false; return; }
+  } catch (e) { /* 下で再描画 */ }
+  document.getElementById("closeBox").style.display = "none";
+  refreshConnectState();
+}
+
+async function doBlock(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch("/api/connections/block", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ to_id: profileId })});
+    if (PoX.handle(r)) { if (btn) btn.disabled = false; return; }
+  } catch (e) { /* 下で再描画 */ }
+  if (btn) btn.disabled = false;
+  refreshConnectState();
+}
+
+async function doUnblock(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch("/api/connections/unblock", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ to_id: profileId })});
+    if (PoX.handle(r)) { if (btn) btn.disabled = false; return; }
+  } catch (e) { /* 下で再描画 */ }
+  if (btn) btn.disabled = false;
+  refreshConnectState();
 }
 
 /* 接続の説明（指示書68 画面1）。off なら false（今と同じ欄を出す）。ok・approved なら描いて true。none なら出さずに true。 */
@@ -263,7 +360,7 @@ async function doConnect(btn) {
     if (PoX.handle(aRes, { on403: m => { notice.className = "err"; notice.textContent = m; } })) { if (btn) btn.disabled = false; return; }
     const aData = await aRes.json();
     if (!aRes.ok) {
-      if (aData.error === "declined") { refreshConnectState(); return; }   // 見送られている（画面の状態を合わせる）
+      if (aData.error === "declined" || aData.error === "closed") { refreshConnectState(); return; }   // 見送られている・終えられた（画面の状態を合わせる）
       if (aData.error === "profile_required") { refreshConnectState(); return; }   // 自分が未登録（文1 の表示へ。指示書106）
       if (aData.error === "other_profile_required" || aData.error === "profile_check_failed") {   // 相手が未登録・判定を読めない
         notice.className = ""; notice.textContent = aData.message;

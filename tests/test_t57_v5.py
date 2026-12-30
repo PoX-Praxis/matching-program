@@ -313,7 +313,9 @@ def test_t215_offer_message_box_only_for_offerer():
     for t in ("inbox.html", "mypage.html"):
         assert "apvMsg_" not in TPL(t) and "composeHtml" not in TPL(t)
     assert "PoXReason.offerHtml" in TPL("inbox.html")                  # 受けた文は受信箱で表示する（指示書63 段階1）
-    assert 'show("offerBox", state === "none")' in TPL("profile.html")
+    # 指示書109: 自分が接続を終えた相手（closed_out）にも、いつもの申請の欄を出す
+    assert 'show("offerBox", offerable)' in TPL("profile.html")
+    assert 'const offerable = state === "none" || state === "closed_out";' in TPL("profile.html")
 
 
 def test_t57f_approval_does_not_carry_message(world):

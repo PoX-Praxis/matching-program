@@ -427,10 +427,26 @@ def allowed(a, b, db_path="pox.db"):
     return bool(a and b and a != b and frozenset((a, b)) in S.allowlist(db_path))
 
 
+PAUSED = "paused"
+
+
+def paused(a, b, db_path="pox.db"):
+    """見送り・接続の終わり・「今後は受けない」の決まり（指示書109 §3）が効いている組か。その間は積まない・作らない・送らない
+    （運営の口からも。§2-3）。だれが終えたか・受けないにしたかは返さない。"""
+    import ledger as L
+    return bool(a and b and a != b and L.restricted_pair(a, b, db_path=db_path))
+
+
+def unqueue(a, b, db_path="pox.db"):
+    """その組の予定を外す（接続を終えたとき。指示書109 §2-3）。予定の行だけ skipped・paused にする（作っている途中の組は、
+    作り終えても保存しない。_run_items）。"""
+    return Q.skip(Q.pair_key(*sorted((a, b))), PAUSED, db_path=db_path)
+
+
 def enqueue_pair(a, b, db_path="pox.db", release=False):
     """組を 1 つ積む。許可リストに無い組は積まない（None）。戻り値は Q.enqueue と同じ（queued・again・same・held）。
-    続けて失敗して止めた組（held）は、release（運営の口）のときだけ積み直す。"""
-    if not allowed(a, b, db_path):
+    続けて失敗して止めた組（held）は、release（運営の口）のときだけ積み直す。§3 の決まりが効いている組も積まない（指示書109）。"""
+    if not allowed(a, b, db_path) or paused(a, b, db_path):
         return None
     r = Q.enqueue(*sorted((a, b)), db_path=db_path, release=release)
     return None if r == "held" else r
@@ -477,12 +493,15 @@ def _items(verify, db_path):
     if not verify:
         out = []
         for it in Q.pending(db_path):
-            if allowed(it["a"], it["b"], db_path):
-                out.append(it)
-            else:
+            if not allowed(it["a"], it["b"], db_path):
                 Q.skip(it["pair_key"], "not_allowlisted", db_path=db_path)
+            elif paused(it["a"], it["b"], db_path):
+                Q.skip(it["pair_key"], PAUSED, db_path=db_path)
+            else:
+                out.append(it)
         return out
-    return [{"pair_key": Q.pair_key(*sorted(p)), "a": sorted(p)[0], "b": sorted(p)[1]} for p in sorted(S.allowlist(db_path), key=sorted)]
+    return [{"pair_key": Q.pair_key(*sorted(p)), "a": sorted(p)[0], "b": sorted(p)[1]} for p in sorted(S.allowlist(db_path), key=sorted)
+            if not paused(*sorted(p), db_path=db_path)]
 
 
 def _run_items(items, ctx, ep, cfg, b, gpu, extra, verify, db_path):
@@ -493,6 +512,10 @@ def _run_items(items, ctx, ep, cfg, b, gpu, extra, verify, db_path):
         k = it["pair_key"]
         if not allowed(it["a"], it["b"], db_path):                       # 念のため（借りた GPU に送るのは許可リストの組だけ）
             continue
+        if paused(it["a"], it["b"], db_path):                            # §3 の間は PC に送らない（指示書109 §2-3）
+            if not verify:
+                Q.skip(k, PAUSED, db_path=db_path)
+            continue
         if not verify and not Q.claim(k, db_path=db_path):
             continue
         try:
@@ -502,6 +525,10 @@ def _run_items(items, ctx, ep, cfg, b, gpu, extra, verify, db_path):
         if verify:
             results.append({"pair_key": k, "status": res["status"],
                             **({"compare": compare(res, ctx, cfg, db_path)} if res["status"] == "done" else {"reason": res.get("reason")})})
+            continue
+        if res["status"] == "done" and paused(it["a"], it["b"], db_path):  # 作っている間に終わった組は、保存しない
+            Q.finish(k, "skipped", reason=PAUSED, db_path=db_path)
+            results.append({"pair_key": k, "status": "skipped", "reason": PAUSED})
             continue
         if res["status"] == "done":
             store(res, cfg, _version_record(cfg, b, gpu, extra), db_path=db_path)
@@ -785,6 +812,8 @@ def replay(a, b, ctx, expected, outputs, source_sha256=None, store_it=False, db_
     a が記録の一人目（A）。返り値は数・番号・種類だけ。"""
     from explain_pipeline import runner as RN
     from explain_pipeline import runtime as RT
+    if paused(a, b, db_path):                                     # §3 の間は作らない（運営の口からも。指示書109 §2-3）
+        return {"same": False, "diffs": [{"kind": "組", "why": "いまは作らない組"}], "stored": False}
     cfg = cfg or runtime()
     if RT.label_batch(cfg):                                       # 保存した出力を流す口は、ラベル v0.3 の版だけ（指示書90）
         return {"same": False, "diffs": [{"kind": "版", "why": "小分けの版は比べて入れられない"}], "stored": False}

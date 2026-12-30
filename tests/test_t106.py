@@ -91,7 +91,10 @@ def test_t767_unregistered_cannot_apply(db):
     assert r.status_code == 409 and r.get_json() == {"error": "profile_required", "message": T["apply_need"]}
     assert _rows() == [] and len(_events()) == n                                    # 申請・申し出の文・台帳、どれも残らない
     st = _cli("u_a").get("/api/connections/state?with=u_b").get_json()
-    assert st == {"state": "none", "me_registered": False, "other_registered": True}
+    # 指示書109 で足した欄（ended・blocking・can_block・other_name）は本人の側の事実だけ。ここでは 106 の 3 つを見る
+    assert {k: st[k] for k in ("state", "me_registered", "other_registered")} == {
+        "state": "none", "me_registered": False, "other_registered": True}
+    assert (st["ended"], st["blocking"], st["can_block"]) == (False, False, False)
     # 画面：未登録（サーバーが false）なら申し出の欄の代わりに文1 と［登録する］
     prof = TPL("profile.html")
     assert "meRegistered === false" in prof and "REG_TEXT.apply_need" in prof and 'href="/register">{{ REG_TEXT.register }}' in prof

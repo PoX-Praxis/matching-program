@@ -115,7 +115,9 @@ def test_t298_offerer_sees_declined(world):
     my = TPL("mypage.html")
     assert "今回は見送られました" in my and "/api/my/declined" in my
     prof = TPL("profile.html")
-    assert 'state === "declined_out" ? "今回は見送られました。' in prof
+    # 指示書109 §5: 相手のページの文は src/connection_text.py の 1 か所（「今回は見送られました。」で始まる）
+    import connection_text as CT
+    assert "(CONN_TEXT[state] || \"\")" in prof and CT.TEXT["declined_out"].startswith("今回は見送られました。")
     _new_version("c_ok")
     assert _cli("c_ok").get("/api/my/declined").get_json() == []              # 作り直せば消え、また申し出られる
 

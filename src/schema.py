@@ -133,6 +133,15 @@ _SQLITE_DDL = [
         created_at   TEXT NOT NULL,
         responded_at TEXT
     )""",
+    # 二人の間の印（指示書109 §1・§3。src/ledger.py の MARKS_DDL と同じ定義）。だれが・だれを・種類（closed＝接続を終えた・
+    # blocked＝今後は受けない）・日時だけ。理由・文は持たない。台帳には書かない
+    """CREATE TABLE IF NOT EXISTS connection_marks (
+        subject_id TEXT NOT NULL,
+        other_id   TEXT NOT NULL,
+        kind       TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (subject_id, other_id, kind)
+    )""",
     """CREATE TABLE IF NOT EXISTS invitations (
         id           TEXT PRIMARY KEY,
         ctx          TEXT NOT NULL,
@@ -562,6 +571,15 @@ _PG_DDL = [
         status       TEXT NOT NULL DEFAULT 'pending',
         created_at   TEXT NOT NULL,
         responded_at TEXT
+    )""",
+    # 二人の間の印（指示書109 §1・§3。src/ledger.py の MARKS_DDL と同じ定義）。だれが・だれを・種類（closed＝接続を終えた・
+    # blocked＝今後は受けない）・日時だけ。理由・文は持たない。台帳には書かない
+    """CREATE TABLE IF NOT EXISTS connection_marks (
+        subject_id TEXT NOT NULL,
+        other_id   TEXT NOT NULL,
+        kind       TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (subject_id, other_id, kind)
     )""",
     """CREATE TABLE IF NOT EXISTS invitations (
         id           TEXT PRIMARY KEY,

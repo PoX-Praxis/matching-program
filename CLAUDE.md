@@ -234,6 +234,13 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - `/approve` は記録の前に断る（profile_required・other_profile_required は 409、profile_check_failed は 503）。成立の条件・台帳は変えていない。「承認しました」は消した
   - 前のテストの準備の登録は `tests/t106_register.py`、直した 3 つのテンプレートの読み替えは `tests/t106_screens.py`。画面の写しは `local/t106_shots/`
   - 追補（報告106 §8）：プロフィールの［取り下げる］［メッセージを送る］の枠が display:none だった（指示書69 順3 から）のを直した（`stateActions`）。見えるかのテストは 779（node・CI でも）・780（ブラウザ・CI では飛ぶ）
+- [ ] 指示書109 順1（「今後は受けない」と、接続を終えるボタン）は報告して止まった（`docs/reports/109.md`）。マージは KAORU。本番で試さない（台帳は消せない・KAORU×PA の接続を試しに終わらせない）
+  - 終える：相手のプロフィールの［メッセージを送る］の下の［接続を終える］→ ページの中の確認（欄「今後は受けない」は最初は入っていない）→ `POST /api/connections/close`。台帳に `connection.closed` {a, b, by}（actor＝by・reason の欄は無い）を 1 件だけ。確かめと追記は `ledger_events.append_event_if`（同じ鍵・同じ接続）
+  - 二人の間の操作は `ledger.pair_lock`（Postgres は advisory lock 906735）。順は二人の鍵 → 台帳の鍵。いま見送った・いま終えたときの「受けない」は、選べるかを見直さない（鍵の外の作り直しで落ちた・テスト 786b）
+  - 通常DB の表 `connection_marks`（subject_id・other_id・kind＝closed／blocked・created_at）。台帳に書かない。決まりは `ledger._Facts`（`apply_refusal`・`restricted_pair`・`pair_view`）。§3：見送り→どちらも作り直すまで／終えた→B→A は作り直すまで・A→B はいつでも／受けない→A が解除するまで（作り直しても）。A の申請が通ったら A の印は外れる。断られた申請で印は外れない
+  - 終わった後：/messages は 403・会話は読める・申し出の文は冒頭・マイページ「接続 成立日 〜 終わった日」・軌跡は事実だけ・期間はすべて残す（`_derive_periods`・`current_period`）・前の承認の説明は `approved_render(since=)` で出さない。§3 の間は照合・説明の一覧・カード・プレビューから外し、予定を外す（`explain_service.unqueue`・reason paused）
+  - 文は `src/connection_text.py` の 1 か所（CONN_TEXT）。口 `/api/connections/block`・`/unblock`・`GET /api/my/blocks`（本人だけ・数を出さない）。B の返事は受けないの有無で同じ（テスト 785）
+  - テスト 781〜794・786b。782 は POX_TEST_PG_DSN のときだけ（`tests/t109_pg.py`）。画面の固定は `tests/t109_screens.py`。写しは `local/t109_shots/`。ポリシーに要る文は報告109 §7（ポリシーは変えていない）
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

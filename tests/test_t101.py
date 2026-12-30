@@ -384,8 +384,9 @@ def test_t728_old_saved_versions_and_inbox_same_as_main(xs, monkeypatch):
         X.DISPLAY_D101 = keep
     # d101-v1 でない申請の受信箱：テンプレートは d101-v1 の部分を除けば main と 1 バイトも同じ・受信の口は前の形の文だけ返す
     import t106_screens as P106                                                               # 指示書106 で直した受信箱は前の値に読み替える
+    import t109_screens as P109                                                               # 指示書109 で直した受信箱も
     for f in RV.MAIN_SHA256:
-        assert P106.main_sha256(f, RV.reverted_sha256(f)) == RV.MAIN_SHA256[f], f
+        assert P106.main_sha256(f, P109.main_sha256(f, RV.reverted_sha256(f))) == RV.MAIN_SHA256[f], f
     t = open(os.path.join(ROOT, "templates", "inbox.html"), encoding="utf-8").read()
     assert t.count("renderD101(") == 2 and 'd.layout === "d101-v1" && d.screen3 && o' in t     # 呼ぶのは d101-v1 の申請だけ
     assert _offer().status_code == 200                                                        # 前のカード（v0.4 の形の架空の 1 組）
@@ -448,7 +449,9 @@ def test_t730_inbox_screen3_shape():
     assert "var(--band-main)" in ecss and "var(--band-rev)" in ecss
     s = X.D101_SCREEN3
     assert s["approve_text"] == "接続が成立し、メッセージを送り合えるようになります。つながったことは、ほかの人にも公開され、記録に残ります。"
-    assert s["decline_text"] == "{v}に伝わり、ここでのやり取りは消えます。どちらかがプロフィールを作り直すまで、申請し直せません。"
+    # 指示書109 §5 で直した文（受信箱の「見送ると」）
+    assert s["decline_text"] == ("{v}に伝わり、ここでのやり取りは消えます。どちらかがプロフィールを作り直すと、また申請できるようになります。"
+                                 "続けて断りたいときは、次の確認で「今後は受けない」を選べます。")
     assert s["ask_note"] == "二人だけが読めます。送っても、承認したことにはなりません。"
     assert s["decide_head"] == "どうするかは、あなたが決めてください" and s["check"] == "AI の読み比べと、分からない所を読みました"
     assert s["decline_confirm"] in t and s["decline_note"] in t                                       # 見送りの確認と補足は今の文のまま

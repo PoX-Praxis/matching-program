@@ -57,6 +57,15 @@
   .mypage .mp-pending .n{font-weight:700;margin-right:10px}
   .mypage .mp-pending .go{display:block;text-align:right;margin-top:4px;font-size:12.5px;color:var(--link)}
   .mypage .mp-declined{font-size:13px;color:var(--text-sub)}
+  /* 指示書109 §2-3・§4-2: 終わった接続の期間・申請を受けない相手（本人だけ） */
+  .mypage .mp-ended{font-size:13px;color:var(--text-sub)}
+  .mypage .mp-blocks{margin-top:18px}
+  .mypage .mp-blocks .mp-bl-h{font-size:14px;font-weight:700;margin:0 0 4px}
+  .mypage .mp-blocks .mp-bl-note{font-size:12.5px;color:var(--text-sub);margin:0 0 8px}
+  .mypage .mp-blocks .mp-bl-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin-bottom:8px;font-size:13px;min-width:0}
+  .mypage .mp-blocks .mp-bl-row a{overflow-wrap:anywhere;min-width:0}
+  .mypage .mp-blocks .mp-bl-row button{min-height:44px}
   .mypage #notice{margin:0 0 10px;font-size:13px}
   .mypage .ok  { color:var(--ok-text); font-weight:bold; }
   .mypage .err { color:var(--error-text); }
@@ -106,6 +115,7 @@
   <h2 class="pv-h">接続<span class="en">CONNECTIONS</span></h2>
   <div id="notice"></div>
   <div id="connCards"></div>
+  <div id="blockBox" class="mp-blocks" style="display:none"></div>
 
   <!-- 軌跡（版ごとのツリー・指示書50 v3） -->
   <h2 class="pv-h">軌跡<span class="en">TRAJECTORY</span></h2>
@@ -120,6 +130,7 @@ const params = new URLSearchParams(location.search);
 // すぎず、認可には使わない。init() で必ずセッションの id に正規化する（指示書25 §2-2）。
 let myId = params.get("id");
 const REG_TEXT = {{ REG_TEXT|tojson }};     // 指示書106 の文（src/registration.py の 1 か所）
+const CONN_TEXT = {{ CONN_TEXT|tojson }};   // 指示書109 の文（src/connection_text.py の 1 か所）
 
 // 認証ゲート（指示書22/25）。401→/login（元画面へ）・403→権限表示。共通ハンドラに委譲。
 function handleAuth(res) {
@@ -233,6 +244,7 @@ async function init() {
       if (dr.ok) declined = await dr.json();
     } catch (_) { declined = []; }
     try { renderConnections(vessels, myId, declined); } catch (_) {}
+    loadBlocks();              // 申請を受けない相手（本人だけ・0 人なら出さない。指示書109 §4-2）
     loadV4Status(myId);        // 照合の準備状態（所有者のみ）
     loadOfferNotice();         // 与え像が無い間の 1 行（v4 互換・指示書57）
     loadOwnerNecessity(myId);  // 自分の必要像（本文=公開・根拠は本人のみ＝差2）
@@ -408,7 +420,9 @@ function renderConnections(vessels, myId, declined) {
 
     let badge, action = "";
     const eo = escHtml(other).replace(/'/g, "\\'");
-    if (v.is_connected) {
+    if (v.is_connected && j.closed_at) {      // 終わった接続（指示書109 §2-3）: 「接続 成立日 〜 終わった日」
+      badge = `<span class="mp-ended">${escHtml(CONN_TEXT.mypage_period)} ${(j.established_at || "").slice(0, 10)} 〜 ${(j.closed_at || "").slice(0, 10)}</span>`;
+    } else if (v.is_connected) {
       badge = `<span class="badge-ok">✅ 接続成立 ${(j.established_at || "").slice(0, 10)}</span>`;
     } else if (iApproved && !theyApproved) {
       badge = `<span class="badge-wait">⏳ 申請済み（${escHtml(oname)} の承認待ち）</span>`
@@ -449,6 +463,31 @@ function renderConnections(vessels, myId, declined) {
     : "";
   el.innerHTML = pending + cards.join("");
   markNewExchanges(el);
+}
+
+/* 申請を受けない相手（指示書109 §4-2）。本人だけ。0 人のときは欄ごと出さない。人数は出さない。解除は 1 回で済む。 */
+async function loadBlocks() {
+  const box = document.getElementById("blockBox");
+  let rows = [];
+  try {
+    const r = await fetch(`/api/my/blocks?id=${encodeURIComponent(myId)}`);
+    rows = r.ok ? await r.json() : [];
+  } catch (_) { rows = []; }
+  if (!rows.length) { box.style.display = "none"; box.innerHTML = ""; return; }
+  box.innerHTML = `<p class="mp-bl-h" role="heading" aria-level="3">${escHtml(CONN_TEXT.blocks_head)}</p>
+    <p class="mp-bl-note">${escHtml(CONN_TEXT.blocks_note)}</p>
+    ${rows.map(x => `<div class="mp-bl-row"><a href="/profile/${encodeURIComponent(x.id)}">${escHtml(x.name)}</a>
+      <button class="pv-btn" data-id="${escHtml(x.id)}" onclick="unblockFromList(this)">${escHtml(CONN_TEXT.unblock)}</button></div>`).join("")}`;
+  box.style.display = "";
+}
+
+async function unblockFromList(btn) {
+  btn.disabled = true;
+  try {
+    await fetch("/api/connections/unblock", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ me: myId, to_id: btn.dataset.id }) });
+  } catch (_) {}
+  loadBlocks();
 }
 
 /* 申請済みの相手から、承認までのやり取りに新しい発言が届いていれば印を付ける（指示書74 §3。件数は出さない）。 */

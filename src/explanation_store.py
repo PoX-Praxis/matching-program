@@ -562,14 +562,25 @@ def approve_render(render_id, recipient_html, supplement=None, db_path="pox.db",
     return True
 
 
-def approved_render(a, b, db_path="pox.db"):
-    """二人の間の承認済みの表示（どちら向きの申請でも）と、承認のときの補足。無ければ None。"""
+def _ts(x):
+    try:
+        t = datetime.fromisoformat(str(x).replace("Z", "+00:00"))
+        return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def approved_render(a, b, db_path="pox.db", since=None):
+    """二人の間の承認済みの表示（どちら向きの申請でも）と、承認のときの補足。無ければ None。
+    since（いまの接続が成立した時）を渡せば、それより前に承認した表示（前の接続のもの）は返さない（指示書109 §2-4）。"""
     with _connect(db_path) as con:
         r = con.execute(f"SELECT {', '.join(_RENDER_COLS)} FROM explanation_renders WHERE status='approved' AND "
                         "((from_subject=%s AND to_subject=%s) OR (from_subject=%s AND to_subject=%s)) "
                         "ORDER BY approved_at DESC", (a, b, b, a)).fetchone()
         row = _row(r)
         if not row:
+            return None
+        if since is not None and not (_ts(row.get("approved_at")) and _ts(since) and _ts(row["approved_at"]) >= _ts(since)):
             return None
         sup = con.execute("SELECT from_subject, text, created_at FROM explanation_supplements "
                           "WHERE render_id=%s AND kind='approve' ORDER BY created_at", (row["id"],)).fetchall()

@@ -30,7 +30,9 @@
 
 <div id="chatBox"></div>
 
-<div>
+<!-- 指示書109 §2-3: 終わった接続では、書く欄の代わりにこの文（これまでのメッセージは読める） -->
+<p id="endedNote" style="display:none;margin:8px 0;font-size:13.5px;color:var(--text-sub)">{{ CONN_TEXT.conversation_ended }}</p>
+<div id="composeBox">
   <div id="attachPreview" style="display:none;margin-bottom:8px;padding:8px;background:var(--mark-bg);border-radius:6px;font-size:12px;align-items:center;gap:8px">
     <span id="attachName" style="flex:1"></span>
     <button onclick="clearAttach()" style="border:none;background:none;cursor:pointer;color:var(--error-text);font-size:16px">✕</button>
@@ -175,6 +177,20 @@ function escHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
+/* 指示書109 §2-3: いまつながっていなくて、二人の最後の接続が終わっていれば、書く欄を出さない */
+async function loadEnded() {
+  if (!otherId) return;
+  try {
+    const r = await fetch(`/api/connections/state?with=${encodeURIComponent(otherId)}`);
+    if (!r.ok) return;
+    const d = await r.json();
+    const ended = d.state !== "connected" && d.ended === true;
+    document.getElementById("composeBox").style.display = ended ? "none" : "";
+    document.getElementById("endedNote").style.display = ended ? "" : "none";
+  } catch (_) { /* 今のまま */ }
+}
+
+loadEnded();
 loadConversation();
 _convTimer = setInterval(loadConversation, 5000);
 </script>

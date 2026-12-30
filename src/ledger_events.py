@@ -74,6 +74,12 @@ def append_event(actor: str, type_: str, payload: dict, db_path: str = "pox.db")
     seq は (MAX(seq)+1) を採番し、prev_hash は直前イベントの event_hash を連結する。
     最初の1件のみ prev_hash=null。payload は正準化して保存し、再計算で検証できる。
     """
+    return append_event_if(actor, type_, payload, None, db_path=db_path)
+
+
+def append_event_if(actor: str, type_: str, payload: dict, guard, db_path: str = "pox.db"):
+    """guard(con) が真のときだけ追記する（確かめと追記を、台帳の同じ鍵の中・同じ接続で行う。指示書109 §2-2）。
+    guard が None なら必ず追記する（append_event と同じ）。追記しなかったときは None。"""
     if not isinstance(payload, dict):
         raise ValueError("payload は dict でなければならない")
     _reject_floats(payload)   # 指示書18 §6-1: JCS 実用サブセットは実数を扱わない
@@ -81,6 +87,8 @@ def append_event(actor: str, type_: str, payload: dict, db_path: str = "pox.db")
         with _connect(db_path) as con:
             if is_postgres():
                 con.execute("SELECT pg_advisory_xact_lock(%s)", (_ADVISORY_KEY,))
+            if guard is not None and not guard(con):
+                return None
             row = con.execute(
                 "SELECT seq, event_hash FROM ledger_events ORDER BY seq DESC LIMIT 1"
             ).fetchone()

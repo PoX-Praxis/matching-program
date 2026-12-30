@@ -30,6 +30,8 @@
   .ib-empty { font-size: 13.5px; color: var(--text-sub); }
   .ib-confirm { margin-top: 12px; padding: 10px 12px; background: var(--warn-bg); border-radius: 6px; }
   .ib-confirm p { margin: 0; font-size: 13.5px; color: var(--warn-text); }
+  .ib-confirm .ib-block { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 6px; font-size: 13.5px; cursor: pointer; }
+  .ib-confirm .ib-block input { width: 20px; height: 20px; flex: none; }
   .ib-decline-go { background: var(--warn-text); color: var(--on-accent); border: 1px solid var(--warn-text); }
   .badge-unread { background: var(--mark-bg); color: var(--mark-text); border-radius: 3px; padding: 2px 8px; font-size: 12px; }
   a { color: var(--link); }
@@ -101,6 +103,7 @@
 const params = new URLSearchParams(location.search);
 let myId = params.get("id");
 const REG_TEXT = {{ REG_TEXT|tojson }};     // 指示書106 の文（src/registration.py の 1 か所）
+const CONN_TEXT = {{ CONN_TEXT|tojson }};   // 指示書109 の文（src/connection_text.py の 1 か所）
 const detailFrom = params.get("from");      // 詳細（承認）画面を開く相手（一覧の行から）
 
 async function init() {
@@ -208,6 +211,7 @@ function renderDetail(offers, from) {
         <div class="ib-decline-note" style="display:none">
           <label>見送りに添える補足（任意・400 字まで）。申請した人に一度だけ届けて、消します。承認までのやり取りは消えます。</label>
           <textarea maxlength="400" rows="2"></textarea></div>
+        ${blockCheckHtml()}
         <div class="ib-actions">
           <button class="ib-decline-go" onclick="doDecline('${oid}', this)">見送る</button>
           <button class="ib-decline" onclick="cancelDecline(this)">やめる</button>
@@ -241,6 +245,7 @@ function renderUnregisteredDetail(el, o) {
         <div class="ib-decline-note" style="display:none">
           <label>見送りに添える補足（任意・400 字まで）。申請した人に一度だけ届けて、消します。承認までのやり取りは消えます。</label>
           <textarea maxlength="400" rows="2"></textarea></div>
+        ${blockCheckHtml()}
         <div class="ib-actions">
           <button class="ib-decline-go" onclick="doDecline('${oid}', this)">見送る</button>
           <button class="ib-decline" onclick="cancelDecline(this)">やめる</button>
@@ -299,6 +304,7 @@ async function renderD101(card, other, o, d) {
         <div class="ib-decline-note">
           <label>${escHtml(s.decline_note)}</label>
           <textarea maxlength="400" rows="2"></textarea></div>
+        ${blockCheckHtml()}
         <div class="ib-actions ib-stack">
           <button class="ib-decline-go" onclick="doDecline('${oid}', this)">${escHtml(s.decline_go)}</button>
           <button class="ib-decline" onclick="cancelDecline(this)">${escHtml(s.decline_cancel)}</button>
@@ -324,6 +330,10 @@ function supplementOf(card) {
 
 /* 見送る（指示書63 段階1 §4-3）。確認を 1 回挟む（ダイアログは使わず、カードの中で確かめる）。
    台帳には書かない（通常DBの状態だけ）。理由は聞かない。 */
+/* 指示書109 §4-1 の 1: 見送りの確認の欄の「今後は受けない」（前の形と d101-v1 の両方。最初は入っていない） */
+function blockCheckHtml() {
+  return `<label class="ib-block"><input type="checkbox" class="ib-block-check"><span>${escHtml(CONN_TEXT.block_check)}</span></label>`;
+}
 function askDecline(btn) {
   const card = btn.closest(".ib-card");
   card.querySelector(".ib-actions").style.display = "none";
@@ -340,7 +350,8 @@ async function doDecline(otherId, btn) {
     const card = btn && btn.closest(".ib-card");
     const res = await fetch("/api/connections/decline", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to_id: otherId, supplement: supplementOf(card) || null }),
+      body: JSON.stringify({ to_id: otherId, supplement: supplementOf(card) || null,
+                             block: !!(card && card.querySelector(".ib-block-check") && card.querySelector(".ib-block-check").checked) }),
     });
     if (PoX.handle(res)) { if (btn) btn.disabled = false; return; }
     if (!res.ok) { alert("見送れませんでした。時間をおいて再度お試しください。"); if (btn) btn.disabled = false; return; }

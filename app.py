@@ -1973,9 +1973,9 @@ def connection_preview():
     other = (request.args.get("with") or "").strip()
     if not other or other == me:
         return jsonify({"error": "with が必要です"}), 400
-    from ledger import connection_state
+    from ledger import connection_state, restricted_pair
     state = connection_state(me, other, db_path=DB)
-    if state in ("declined_out", "declined_in"):
+    if restricted_pair(me, other, db_path=DB):         # 見送り・接続の終わり・受けない（指示書109 §2-3・§3）
         return jsonify({"error": "この相手の根拠は出せません"}), 403
     if not _preview_allowed(me):
         return jsonify({"error": "しばらくしてからもう一度お試しください"}), 429
@@ -2482,8 +2482,8 @@ def post_approve():
         message=message or None,
         purpose_id=purpose_id, necessity_ref=necessity_ref, offer_ref=offer_ref, element_ref=element_ref,
     )
-    if result.get("reason") == "declined":
-        return jsonify({"error": "declined", "message": DECLINED_MESSAGE}), 409
+    if result.get("reason") in ("declined", "closed"):
+        return _refusal_body(from_id, to_id, result["reason"])
     after = connection_state(from_id, to_id, db_path=DB) if (xs_offer or xs_approve) else None
     if xs_offer and after in ("pending_out", "connected"):
         # 見る人が読んだ表示（レンダラの出力）をそのまま、申請の記録に添えて保存する（鍵付きの render_digest）
@@ -2512,7 +2512,8 @@ def _registration_refusal(me, other):
     import registration as REG
     from ledger import connection_state, pending_directions
     try:
-        if connection_state(me, other, db_path=DB) not in ("none", "pending_out", "pending_in"):
+        # 申請が通りうる状態だけ（指示書109: 自分が終えた相手へは、いつでも申請できる＝closed_out も見る）
+        if connection_state(me, other, db_path=DB) not in ("none", "pending_out", "pending_in", "closed_out"):
             return None
         _out, approving = pending_directions(me, other, db_path=DB)
     except Exception:  # noqa: BLE001
@@ -2539,7 +2540,8 @@ def _reg_flag(state):
 def _registration_text():
     """指示書106 の画面の文（`registration.TEXT` の 1 か所）を、テンプレートに REG_TEXT として渡す。"""
     import registration as REG
-    return {"REG_TEXT": REG.TEXT}
+    import connection_text as CT
+    return {"REG_TEXT": REG.TEXT, "CONN_TEXT": CT.TEXT}
 
 
 def _checked_card(view):
@@ -2625,7 +2627,19 @@ OFFER_MESSAGE_MAX = 400
 EXPLANATION_CHANGED_MESSAGE = "説明が新しくなりました。読み直してから申請してください。"
 EXPLANATION_UNCONFIRMED_MESSAGE = "「内容を確認しました」にチェックを入れてから承認してください。"
 OFFER_CHANNELS = ("match", "profile")
-DECLINED_MESSAGE = "今回は見送られました。どちらかがプロフィールを作り直すと、もう一度申し出られます。"
+import connection_text as _CT  # noqa: E402 — 指示書109 §5 の文（1 か所）
+DECLINED_MESSAGE = _CT.TEXT["declined_out"]
+CLOSED_MESSAGE = _CT.TEXT["closed_in"]
+
+
+def _refusal_body(me, other, reason):
+    """断った申請・承認の返事（指示書109 §5・§4-3）。申請した人から見た状態で文を選ぶ。相手が「受けない」にしていても、
+    見送っただけ・終えただけのときと同じ形・同じ文（error は "declined" か "closed"）。"""
+    from ledger import connection_state
+    st = connection_state(me, other, db_path=DB)
+    msg = {"declined_out": DECLINED_MESSAGE, "closed_in": CLOSED_MESSAGE, "declined_in": _CT.TEXT["declined_in"]}.get(
+        st, CLOSED_MESSAGE if reason == "closed" else DECLINED_MESSAGE)
+    return jsonify({"error": reason, "message": msg}), 409
 
 
 def _other_id(body):
@@ -2663,9 +2677,11 @@ def decline_connection_request():
         supp = _xs.clean_supplement(body.get("supplement"))
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
-    if not decline_request(me, other, db_path=DB):
+    block = body.get("block") is True                  # 「今後は受けない」（指示書109 §4-1 の 1。最初は入っていない）
+    if not decline_request(me, other, db_path=DB, block=block):
         return jsonify({"error": "見送る申し出がありません"}), 404
     _xs.delete_pending(other, me, db_path=DB)          # 申請に添えた説明の表示を消す（§4。見送りは残さない）
+    _xs.delete_pending(me, other, db_path=DB)          # 見送った人の申請も取り下げた（指示書109 §3）ので、その表示も消す
     if supp and _xs.enabled_for(me, other, db_path=DB):
         _xs.add_supplement("decline", me, other, supp, db_path=DB)   # 申請した人に届けた後に消す
     return jsonify({"declined": True}), 200
@@ -2681,6 +2697,61 @@ def my_declined_offers():
     names = _resolve_names([r["to"] for r in rows], fallback=UNNAMED_LABEL)
     _mark_noindex()
     return jsonify([{"to": r["to"], "to_name": names.get(r["to"], UNNAMED_LABEL), "at": r["at"]} for r in rows]), 200
+
+
+# ── 接続を終える・今後は受けない（指示書109）。本人が、自分の接続・自分の印にだけ使える ─────────────────────────
+@app.post("/api/connections/close")
+@login_required
+def close_connection_route():
+    """ログインした本人が、相手との接続を終える（§2-2）。台帳に connection.closed を 1 件（a・b・by。理由は受け取らない）。
+    つながっていない相手なら何も書かずに closed=false（200）。block が true なら「今後は受けない」も（§2-1 の確認の欄）。"""
+    body = request.get_json(force=True, silent=True) or {}
+    me = require_self(body.get("me"))
+    other = _other_id(body)
+    if other == me:
+        return jsonify({"error": "相手が必要です"}), 400
+    from ledger import close_connection
+    res = close_connection(me, other, by=me, db_path=DB, block=body.get("block") is True)
+    if res["closed"]:
+        try:
+            _xsv.unqueue(me, other, db_path=DB)        # その組の説明の予定を外す（§2-3）
+        except Exception:  # noqa: BLE001 — 予定の表が無い環境
+            pass
+    return jsonify({"closed": res["closed"]}), 200
+
+
+@app.post("/api/connections/block")
+@login_required
+def block_route():
+    """見送った後・接続を終えた後の相手のページの［今後は受けない］（§4-1 の 3）。選べない相手なら blocked=false（200）。"""
+    body = request.get_json(force=True, silent=True) or {}
+    me = require_self(body.get("me"))
+    other = _other_id(body)
+    from ledger import block
+    return jsonify({"blocked": bool(other != me and block(me, other, db_path=DB))}), 200
+
+
+@app.post("/api/connections/unblock")
+@login_required
+def unblock_route():
+    """「受けない」を解除する（§4-2。1 回で済む・相手に知らせない）。"""
+    body = request.get_json(force=True, silent=True) or {}
+    me = require_self(body.get("me"))
+    other = _other_id(body)
+    from ledger import unblock
+    return jsonify({"unblocked": unblock(me, other, db_path=DB)}), 200
+
+
+@app.get("/api/my/blocks")
+@login_required
+def my_blocks():
+    """申請を受けない相手（本人だけ。§4-2）。人数は返さない形にはできないので、画面が数を出さない。"""
+    me = require_self(request.args.get("id"))
+    from ledger import blocked_list
+    rows = blocked_list(me, db_path=DB)
+    names = _resolve_names([r["other"] for r in rows], fallback=UNNAMED_LABEL)
+    _mark_noindex()
+    return jsonify([{"id": r["other"], "name": names.get(r["other"], UNNAMED_LABEL)} for r in rows]), 200
 
 
 # ── 接続の説明（指示書68 段階1。固定のデータ・LLM なし）──────────────────────────────────────
@@ -3288,13 +3359,13 @@ def explanation_card_route():
     _mark_noindex()
     if not _xs.enabled_for(me, other, db_path=DB):
         return jsonify({"status": "off"}), 200
-    from ledger import connection_state
+    from ledger import connection_state, restricted_pair
     state = connection_state(me, other, db_path=DB)
     if state == "connected":
-        row = _xs.approved_render(me, other, db_path=DB)
+        row = _xs.approved_render(me, other, db_path=DB, since=_period_since(me, other))
         if row:
             return jsonify(_approved_view(me, other, row)), 200
-    if state in ("declined_out", "declined_in"):
+    elif restricted_pair(me, other, db_path=DB):       # 見送り・接続の終わり・受けない（指示書109 §2-3・§3）
         return jsonify({"status": "none"}), 200
     view = _explanation_view(me, other)
     if not view:
@@ -3340,11 +3411,11 @@ def explanation_list_route():
     _mark_noindex()
     if _xs.mode() == "off":
         return jsonify({"status": "off", "items": [], "page": 0, "has_prev": False, "has_next": False}), 200
-    from ledger import connection_state
+    from ledger import restricted_pair
     items = []
     gen = _explanation_direction_of()
     for other in _xs.partners_of(me, db_path=DB, include_generated=gen is not None):
-        if connection_state(me, other, db_path=DB) in ("declined_out", "declined_in"):
+        if restricted_pair(me, other, db_path=DB):     # 見送り・接続の終わり・受けない（指示書109 §2-3・§3）
             continue
         card = _xs.card_for(me, other, db_path=DB, direction_of=gen)
         names = _explanation_names(me, other)
@@ -3409,6 +3480,13 @@ def explanation_supplement_route():
 EXCHANGE_CLOSED_MESSAGE = "申請中の相手とだけ、やり取りができます"
 
 
+def _period_since(me, other):
+    """いまの接続が成立した時（承認の時の説明を、その接続のものだけにする。指示書109 §2-4）。"""
+    from ledger import current_period
+    j = current_period(me, other, db_path=DB)
+    return j["established_at"] if j else None
+
+
 def _exchange_render(me, other):
     """me と other の間の申請（説明を添えたもの）。(行, 申請した人, 受けた人, 書けるか)。無ければ (None, ...)。"""
     from ledger import connection_state
@@ -3419,7 +3497,7 @@ def _exchange_render(me, other):
         if row:
             return row, applicant, recipient, True
     if state == "connected":
-        row = _xs.approved_render(me, other, db_path=DB)
+        row = _xs.approved_render(me, other, db_path=DB, since=_period_since(me, other))
         if row and not row.get("deleted_at"):
             return row, row["from_subject"], row["to_subject"], False
     return None, None, None, False
@@ -3556,15 +3634,18 @@ def my_musts():
 @app.get("/api/connections/state")
 @login_required
 def connection_state_route():
-    """本人から見た相手との状態（connected / pending_out / pending_in / none）。画面の出し分け用。"""
+    """本人から見た相手との状態（connected / pending_out / pending_in / declined_* / closed_* / none）。画面の出し分け用。
+    ended（最後の接続が終わっている）・blocking（本人が受けない）・can_block（本人が受けないを選べる）は、本人の側の事実だけ。"""
     me = require_self(request.args.get("me"))
     other = (request.args.get("with") or "").strip()
     if not other:
         return jsonify({"error": "with が必要です"}), 400
-    from ledger import connection_state
+    from ledger import pair_view
     import registration as REG
     st = REG.states([me, other], db_path=DB)                # 指示書106: 画面は、この「はい・いいえ」を読むだけ
-    return jsonify({"state": connection_state(me, other, db_path=DB),
+    pv = pair_view(me, other, db_path=DB)                   # 指示書109: 相手が「受けない」にしたかでは変わらない形
+    return jsonify({"state": pv["state"], "ended": pv["ended"], "blocking": pv["blocking"], "can_block": pv["can_block"],
+                    "other_name": _plain_name(other),        # 確認の文の「〇〇さん」（指示書109 §2-1）
                     "me_registered": _reg_flag(st.get(me)), "other_registered": _reg_flag(st.get(other))}), 200
 
 
@@ -4211,8 +4292,10 @@ def post_message():
     if not from_id or not to_id or (not msg_body and not attachment_url):
         return jsonify({"error": "from_id, to_id, body か attachment_url が必要です"}), 400
     # DM は接続の成立後だけ（指示書55 §0-10）。接続前は「申し出」（とその文）だけを送れる。
-    from ledger import is_connected
+    from ledger import is_connected, pair_view
     if not is_connected(from_id, to_id, db_path=DB):
+        if pair_view(from_id, to_id, db_path=DB)["ended"]:        # 終わった接続の二人（指示書109 §5）
+            return jsonify({"error": "closed", "message": _CT.TEXT["messages_closed"]}), 403
         return jsonify({"error": "メッセージは接続が成立してから送れます。まず「つながりたいと伝える」から申し出てください。"}), 403
     msg = send_message(from_id, to_id, msg_body, attachment_url=attachment_url, db_path=DB)
     return jsonify(msg), 201
@@ -4282,9 +4365,9 @@ def api_conversation():
         return jsonify({"error": "me と with が必要です"}), 400
     msgs = get_conversation(me, other, db_path=DB)
     # 成立後は申し出の文を会話の冒頭に残す（指示書55 §3-5。送った本人が取り消したものは出ない）。
-    from ledger import offer_messages_between, is_connected
+    from ledger import offer_messages_between, current_period
     offers = []
-    if is_connected(me, other, db_path=DB):
+    if current_period(me, other, db_path=DB):     # 一度でもつながった二人（終わった後も冒頭に残す。指示書109 §2-3）
         offers = [{"kind": "offer", "from_id": o["from"], "to_id": o["to"], "body": o["message"],
                    "created_at": o["at"]} for o in offer_messages_between(me, other, db_path=DB)]
     msgs = offers + list(msgs)

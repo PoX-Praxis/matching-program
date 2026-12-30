@@ -233,6 +233,7 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - 判定は `src/registration.py` の 1 つ（台帳の profile.structured・v4/v5 を分けない・読めなければ「分からない」で未登録と見なさない）。画面はサーバーの true／false／null を読むだけ。文は `registration.TEXT`（テンプレートには REG_TEXT）
   - `/approve` は記録の前に断る（profile_required・other_profile_required は 409、profile_check_failed は 503）。成立の条件・台帳は変えていない。「承認しました」は消した
   - 前のテストの準備の登録は `tests/t106_register.py`、直した 3 つのテンプレートの読み替えは `tests/t106_screens.py`。画面の写しは `local/t106_shots/`
+  - 追補（報告106 §8）：プロフィールの［取り下げる］［メッセージを送る］の枠が display:none だった（指示書69 順3 から）のを直した（`stateActions`）。見えるかのテストは 779（node・CI でも）・780（ブラウザ・CI では飛ぶ）
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

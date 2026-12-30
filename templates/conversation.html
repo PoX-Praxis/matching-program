@@ -1,6 +1,10 @@
 {% extends "_base.html" %}
 {% block title %}会話 — PoX{% endblock %}
 {% block head %}
+<script>
+  /* 指示書107 §1: 会話は行き先の画面。承認のお知らせとメッセージの「読んだ」の後に点を聞く */
+  window.POX_DOT_LATER = true;
+</script>
 <style>
   h1 { font-size: 1.2rem; margin-bottom: 4px; }
   #chatBox {
@@ -63,11 +67,22 @@ if (!myId || !otherId) {
 }
 
 let _convTimer = null;
+let _noticeDone = false;
+/* 指示書107 §1・§2: 最初に会話を表示できたら、この人についての承認のお知らせを消し、それから点を 1 回だけ聞く。
+   メッセージの「読んだ」は、会話を読んだときに付く（今の付け方のまま）。読み込めなければ印は消さない */
+async function noticeOnce(shown) {
+  if (_noticeDone) return;
+  _noticeDone = true;
+  if (shown) await PoX.opened(otherId, "conversation");
+  PoX.notices();
+}
 async function loadConversation() {
-  if (!myId || !otherId) return;
-  const res = await fetch(`/api/conversation?me=${encodeURIComponent(myId)}&with=${encodeURIComponent(otherId)}`);
-  if (PoX.handle(res)) { if (_convTimer) clearInterval(_convTimer); return; }   // 401→/login・403→権限表示。ポーリング停止（§4）
-  if (!res.ok) return;
+  if (!myId || !otherId) { noticeOnce(false); return; }
+  let res;
+  try { res = await fetch(`/api/conversation?me=${encodeURIComponent(myId)}&with=${encodeURIComponent(otherId)}`); }
+  catch (e) { noticeOnce(false); return; }
+  if (PoX.handle(res)) { if (_convTimer) clearInterval(_convTimer); noticeOnce(false); return; }   // 401→/login・403→権限表示。ポーリング停止（§4）
+  if (!res.ok) { noticeOnce(false); return; }
   const msgs = await res.json();
 
   const box = document.getElementById("chatBox");
@@ -96,6 +111,7 @@ async function loadConversation() {
   if (atBottom || msgs.length === 0) {
     box.scrollTop = box.scrollHeight;
   }
+  noticeOnce(true);
 }
 
 async function retractOffer(btn) {

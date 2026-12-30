@@ -527,16 +527,19 @@ def _components(explanation=True):
     指示書101 で inbox.html・_explanation.html に足した塊（d101-v1 のときだけ当たる）は、外してから数える（tests/t101_revert.py）。
     指示書103 で直したポリシーの画面（privacy・policy_update・login・index）は、103 のとおりなら main の値に読み替える（tests/t103_policy.py）。
     指示書106 で直した画面（profile・mypage・inbox）も、106 のとおりなら前の値に読み替える（tests/t106_screens.py）。
-    指示書109 で直した画面（profile・mypage・inbox・conversation）も、109 のとおりなら前の値に読み替える（tests/t109_screens.py）。"""
+    指示書109 で直した画面（profile・mypage・inbox・conversation）も、109 のとおりなら前の値に読み替える（tests/t109_screens.py）。
+    指示書107 で直した画面（_nav・_theme・about・conversation・inbox・mypage・profile）も、107 のとおりなら前の値に読み替える
+    （tests/t107_screens.py）。"""
     import t101_revert as R101
     import t103_policy as P103
     import t106_screens as P106
     import t109_screens as P109
+    import t107_screens as P107
     files = (["src/explanation.py"] if explanation else []) + sorted(subprocess.run(["git", "ls-files", "templates/"], cwd=ROOT, capture_output=True, text=True).stdout.split())
     h = hashlib.sha256()
     for f in files:
         d = R101.reverted_sha256(f) if f in R101.MAIN_SHA256 else hashlib.sha256(open(os.path.join(ROOT, f), "rb").read()).hexdigest()
-        d = P106.main_sha256(f, P109.main_sha256(f, P103.main_sha256(f, d)))
+        d = P106.main_sha256(f, P109.main_sha256(f, P107.main_sha256(f, P103.main_sha256(f, d))))
         h.update(f.encode() + b"\0" + d.encode() + b"\n")
     return len(files), h.hexdigest()
 

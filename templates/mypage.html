@@ -75,6 +75,17 @@
   .mypage .mp-reg-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 24px;box-sizing:border-box;
     background:var(--accent);color:var(--on-accent);border-radius:var(--radius);font-size:14px;font-weight:bold;text-decoration:none}
   .mypage .mp-dir-link{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:var(--link);text-decoration:none}
+  /* 指示書107 §1: マイページの上の 1 行（新しいお知らせ）。件数は出さない。全体が受信箱へのリンク */
+  .mypage .mp-notice{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-height:44px;
+    box-sizing:border-box;border:1px solid var(--line-strong);background:var(--mark-bg);color:var(--mark-text);border-radius:6px;
+    padding:8px 14px;margin:0 0 14px;font-size:14px;text-decoration:none}
+  .mypage .mp-notice .go{color:var(--link);font-weight:700;white-space:nowrap}
+  /* 指示書107 §5: 取り下げの確認（カードの中・1 回だけ） */
+  .mypage .mp-wd-box{border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:13.5px;line-height:1.7}
+  .mypage .mp-wd-box .mp-wd-h{font-weight:700;margin:0 0 4px}
+  .mypage .mp-wd-box p{margin:0 0 8px}
+  .mypage .mp-wd-acts{display:flex;gap:10px;flex-wrap:wrap}
+  .mypage .mp-wd-acts button{min-height:44px}
 </style>
 {% include "_profile_view.html" %}
 {% include "_trajectory.html" %}
@@ -92,6 +103,9 @@
 </main>
 
 <main id="main" class="mypage pv" style="display:none">
+
+  <!-- 新しいお知らせ（指示書107 §1）。届いた申請だけのときは出さない（下に「承認待ち」の行があるため） -->
+  <a id="noticeLine" class="mp-notice" href="/inbox" style="display:none"><span>{{ NOTICE_TEXT.mypage_line }}</span><span class="go">{{ NOTICE_TEXT.mypage_go }}</span></a>
 
   <!-- 照合の準備状態（所有者のみ・指示書08） -->
   <div id="v4Status" class="v4status" style="display:none"></div>
@@ -131,6 +145,7 @@ const params = new URLSearchParams(location.search);
 let myId = params.get("id");
 const REG_TEXT = {{ REG_TEXT|tojson }};     // 指示書106 の文（src/registration.py の 1 か所）
 const CONN_TEXT = {{ CONN_TEXT|tojson }};   // 指示書109 の文（src/connection_text.py の 1 か所）
+const NOTICE_TEXT = {{ NOTICE_TEXT|tojson }};   // 指示書107 の文（src/notices.py の 1 か所）
 
 // 認証ゲート（指示書22/25）。401→/login（元画面へ）・403→権限表示。共通ハンドラに委譲。
 function handleAuth(res) {
@@ -244,6 +259,7 @@ async function init() {
       if (dr.ok) declined = await dr.json();
     } catch (_) { declined = []; }
     try { renderConnections(vessels, myId, declined); } catch (_) {}
+    PoX.notices().then(d => { document.getElementById("noticeLine").style.display = d && d.line ? "" : "none"; });   // 指示書107 §1
     loadBlocks();              // 申請を受けない相手（本人だけ・0 人なら出さない。指示書109 §4-2）
     loadV4Status(myId);        // 照合の準備状態（所有者のみ）
     loadOfferNotice();         // 与え像が無い間の 1 行（v4 互換・指示書57）
@@ -500,11 +516,46 @@ async function markNewExchanges(el) {
   } catch (e) { /* 出さない */ }
 }
 
-async function withdrawReq(otherId, btn) {
-  if (btn) btn.disabled = true;
+/* 取り下げ（指示書107 §5）。押すと、カードの中で一度だけ確かめる（ブラウザの確認の窓は使わない）。［取り下げる］を押すまで何も送らない */
+function withdrawReq(otherId, btn) {
+  const card = btn.closest(".mp-card");
+  let box = card.querySelector(".mp-wd-box");
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "mp-wd-box"; box.setAttribute("role", "group");
+    box.innerHTML = `<p class="mp-wd-h">${escHtml(NOTICE_TEXT.withdraw_head)}</p><p>${escHtml(NOTICE_TEXT.withdraw_text)}</p>
+      <div class="mp-wd-acts"><button class="pv-btn mp-wd-go" onclick="doWithdrawReq(this)">${escHtml(NOTICE_TEXT.withdraw_go)}</button>
+        <button class="pv-btn" onclick="cancelWithdrawReq(this)">${escHtml(NOTICE_TEXT.withdraw_cancel)}</button></div>`;
+    card.appendChild(box);
+  }
+  box.dataset.other = otherId;
+  box.style.display = "";
+  btn.style.display = "none";
+  box.querySelector(".mp-wd-go").disabled = false;
+}
+
+function cancelWithdrawReq(btn) {
+  const card = btn.closest(".mp-card");
+  card.querySelector(".mp-wd-box").style.display = "none";
+  card.querySelectorAll("button[onclick^='withdrawReq']").forEach(b => { b.style.display = ""; });
+}
+
+async function doWithdrawReq(btn) {
+  const otherId = btn.closest(".mp-wd-box").dataset.other;
+  btn.disabled = true;
   const r = await fetch("/api/connections/withdraw", {method: "POST",
     headers: {"Content-Type": "application/json"}, body: JSON.stringify({ to_id: otherId })}).catch(() => null);
-  if (r && PoX.handle(r)) { if (btn) btn.disabled = false; return; }
+  if (r && PoX.handle(r)) { btn.disabled = false; return; }
+  const withdrawn = r && r.ok ? (await r.json().catch(() => ({}))).withdrawn === true : false;
+  if (!withdrawn) {      // 取り下げる前に相手が承認していた：消えたように見せず、もうつながっていると出す
+    try {
+      const s = await (await fetch(`/api/connections/state?with=${encodeURIComponent(otherId)}`)).json();
+      if (s.state === "connected") {
+        const n = document.getElementById("notice");
+        n.className = "ok"; n.textContent = NOTICE_TEXT.withdraw_late.replace("{name}", (s.other_name || "") + " さん");
+      }
+    } catch (_) { /* 下で描き直す */ }
+  }
   init();
 }
 

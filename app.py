@@ -2481,6 +2481,7 @@ def post_approve():
         require_grounding=True,                    # 両者に profile.structured が無ければ成立させない（§1-3）
         message=message or None,
         purpose_id=purpose_id, necessity_ref=necessity_ref, offer_ref=offer_ref, element_ref=element_ref,
+        **_notice_hooks(from_id, to_id),          # 受信箱のお知らせと印（指示書107。台帳・成立の条件は変えない）
     )
     if result.get("reason") in ("declined", "closed"):
         return _refusal_body(from_id, to_id, result["reason"])
@@ -2498,7 +2499,91 @@ def post_approve():
         _xs.approve_render(pend["id"], X_explanation.incoming_html(pend["symbolic_html"], names),
                            supplement=supp, db_path=DB, private=body.get("explanation_private") is True)
         _record_explanation_agreement(pend["id"])
+    if result.get("established"):
+        result = {**result, "other_name": _plain_name(to_id)}   # 承認した直後の「〇〇さんとつながりました。」（指示書107 §4）
     return jsonify(result), 200
+
+
+# ── 受信箱のお知らせと印（指示書107）。通常DBの notices だけ・台帳に書かない。本人の分だけ ──────────────────────────
+def _notice_write(fn):
+    """お知らせを書く・消す。失敗しても承認・接続の終わり・見送り・取り下げを止めない（中身を書かずに、種類だけをログに）。
+    やり直しの仕組みは作らない（そのお知らせは届かないが、つながったこと・終わったことはマイページで分かる）。"""
+    try:
+        fn()
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning(f"[notice] お知らせの記録に失敗（操作は止めない）: {type(e).__name__}")
+
+
+def _notice_hooks(from_id, to_id):
+    """承認（ledger.approve）に渡す。from_id の申請が届いた → to_id に「まだ開いていない」／from_id の承認で成立した →
+    to_id に「〇〇さんが承認しました」（最後のひと押しで成立させた人の相手。申請が重なっていたときも同じ）。"""
+    import notices as N
+    return {"on_requested": lambda rid: _notice_write(lambda: N.add_request(to_id, from_id, rid, db_path=DB)),
+            "on_established": lambda ev: _notice_write(lambda: N.add_connected(to_id, from_id, ev["seq"], db_path=DB))}
+
+
+def _notice_state(me):
+    """点（☰・受信箱）と、マイページの 1 行。どちらも「はい・いいえ」だけ（§1）。line は「届いた申請で、まだ開いていない
+    もの」だけのときは出さない。やり取りは、いま読める（説明が出ている組の、申請中の申請）ものだけ（読めない印を残さない）。"""
+    import notices as N
+    rows = N.live(me, db_path=DB)
+    ex = [x for x in _xs.unread_exchanges(me, db_path=DB) if _xs.enabled_for(me, x["other"], db_path=DB)]
+    msgs = N.has_unread_messages(me, db_path=DB)
+    other = bool([r for r in rows if r["kind"] != N.KIND_REQUEST] or ex or msgs)
+    return {"dot": bool(rows) or other, "line": other}, rows, ex
+
+
+def _no_store(resp):
+    resp.headers["Cache-Control"] = "no-store"         # ブラウザに溜めさせない（§1）
+    return resp
+
+
+@app.get("/api/my/notice_dot")
+@login_required
+def my_notice_dot():
+    """点を出すか（dot）・マイページの 1 行を出すか（line）の二つだけ。種類・数・相手は返さない。ログインした本人の分だけ。"""
+    me = require_self(request.args.get("me"))
+    _mark_noindex()
+    try:
+        state, _rows, _ex = _notice_state(me)
+    except Exception as e:  # noqa: BLE001 — 聞けなかったときは、点を出さないだけ（画面は止めない）
+        app.logger.warning(f"[notice] 点の確かめに失敗: {type(e).__name__}")
+        state = {"dot": False, "line": False}
+    return _no_store(jsonify(state)), 200
+
+
+@app.get("/api/my/notices")
+@login_required
+def my_notices():
+    """受信箱の「お知らせ」（§2）。新しい順・日付だけ（時刻は出さない）。名前は出すときに引く。届いた申請は出さない
+    （すぐ下の「承認が必要な案件」に出る）。説明・申し出の文・メッセージの中身・数は入れない。"""
+    import notices as N
+    me = require_self(request.args.get("me"))
+    _mark_noindex()
+    _state, rows, ex = _notice_state(me)
+    items = [(r["created_at"], r["kind"], r["other_id"]) for r in rows if r["kind"] in N.EVENT_KINDS]
+    items += [(x["at"], "reply", x["other"]) for x in ex if x["applicant"] == me]   # 自分が出した申請への返事
+    items.sort(key=lambda t: str(t[0] or ""), reverse=True)
+    out = []
+    for at, kind, other in items:
+        href = (f"/conversation?me={_urlquote(me, safe='')}&with={_urlquote(other, safe='')}" if kind == N.KIND_CONNECTED
+                else f"/profile/{_urlquote(other, safe='')}")
+        out.append({"text": N.fill(N.LINES[kind], _plain_name(other) + " さん"), "href": href, "date": _month_day(at)})
+    return _no_store(jsonify({"items": out})), 200
+
+
+@app.post("/api/my/notices/opened")
+@login_required
+def my_notices_opened():
+    """本人が行き先を開いた（中身が表示できた後に画面が呼ぶ）。本人の印だけを消す。返事はいつも同じ（204）。
+    page: conversation（つながった）・profile（終わった）・request（その人からの申請。目的ちがいも全部）。"""
+    import notices as N
+    body = request.get_json(force=True, silent=True) or {}
+    me = require_self(body.get("me"))
+    other = str(body.get("with") or "").strip()
+    if other and other != me:
+        _notice_write(lambda: N.opened(me, other, str(body.get("page") or ""), db_path=DB))
+    return ("", 204)
 
 
 def _registration_refusal(me, other):
@@ -2541,7 +2626,8 @@ def _registration_text():
     """指示書106 の画面の文（`registration.TEXT` の 1 か所）を、テンプレートに REG_TEXT として渡す。"""
     import registration as REG
     import connection_text as CT
-    return {"REG_TEXT": REG.TEXT, "CONN_TEXT": CT.TEXT}
+    import notices as N                                # 指示書107 の画面の文（src/notices.py の 1 か所）
+    return {"REG_TEXT": REG.TEXT, "CONN_TEXT": CT.TEXT, "NOTICE_TEXT": N.TEXT}
 
 
 def _checked_card(view):
@@ -2656,10 +2742,13 @@ def withdraw_connection_request():
     申し出が無ければ withdrawn=false（冪等・200）。"""
     body = request.get_json(force=True, silent=True) or {}
     me = require_self(body.get("from_id"))
-    from ledger import withdraw_request
+    from ledger import withdraw_request, pair_lock
+    import notices as N
     other = _other_id(body)
-    withdrawn = withdraw_request(me, other, db_path=DB)
-    _xs.delete_pending(me, other, db_path=DB)          # 申請に添えた説明の表示を消す（指示書68 §4）
+    with pair_lock(me, other, db_path=DB):             # 承認と入れ違いにしない（指示書107 §5：取り下げる前に承認されていたら false）
+        withdrawn = withdraw_request(me, other, db_path=DB)
+        _xs.delete_pending(me, other, db_path=DB)      # 申請に添えた説明の表示を消す（指示書68 §4）
+        _notice_write(lambda: N.drop_requests(other, me, db_path=DB))   # 届いた申請の印（指示書107 §2）
     return jsonify({"withdrawn": withdrawn}), 200
 
 
@@ -2682,6 +2771,8 @@ def decline_connection_request():
         return jsonify({"error": "見送る申し出がありません"}), 404
     _xs.delete_pending(other, me, db_path=DB)          # 申請に添えた説明の表示を消す（§4。見送りは残さない）
     _xs.delete_pending(me, other, db_path=DB)          # 見送った人の申請も取り下げた（指示書109 §3）ので、その表示も消す
+    import notices as N                                # 申請の「まだ開いていない」の印（指示書107 §2）。見送りには点を付けない
+    _notice_write(lambda: (N.drop_requests(me, other, db_path=DB), N.drop_requests(other, me, db_path=DB)))
     if supp and _xs.enabled_for(me, other, db_path=DB):
         _xs.add_supplement("decline", me, other, supp, db_path=DB)   # 申請した人に届けた後に消す
     return jsonify({"declined": True}), 200
@@ -2711,7 +2802,9 @@ def close_connection_route():
     if other == me:
         return jsonify({"error": "相手が必要です"}), 400
     from ledger import close_connection
-    res = close_connection(me, other, by=me, db_path=DB, block=body.get("block") is True)
+    import notices as N                                # 指示書107 §2: 終えた人ではない側に（この呼び出しが書いたときだけ）
+    res = close_connection(me, other, by=me, db_path=DB, block=body.get("block") is True,
+                           on_closed=lambda ev: _notice_write(lambda: N.add_closed(other, me, ev["seq"], db_path=DB)))
     if res["closed"]:
         try:
             _xsv.unqueue(me, other, db_path=DB)        # その組の説明の予定を外す（§2-3）

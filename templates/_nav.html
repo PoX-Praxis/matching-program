@@ -31,6 +31,16 @@
   .pox-theme-menu svg{ vertical-align:-3px; margin-right:6px; }
   :root[data-theme="dark"] .pox-theme-menu .pox-moon{ display:none; }
   :root:not([data-theme="dark"]) .pox-theme-menu .pox-sun{ display:none; }
+  /* 新しいお知らせの点（指示書107 §1）。☰ の右上と、☰ の中の「受信箱」。色だけに頼らない（☰ の読み上げの名前も変える） */
+  #navMenuBtn{ position:relative; }
+  /* 押す所は 44px 以上（指示書107 §8-16）。☰ の見た目と帯の高さは変えずに、押せる所だけを周りに広げる */
+  #navMenuBtn::after{ content:""; position:absolute; top:50%; left:50%; width:44px; height:44px; transform:translate(-50%,-50%); }
+  #navMenu > a, #navMenu > .pox-theme-menu{ min-height:44px; box-sizing:border-box; line-height:26px; }
+  .pox-dot{ display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--dot); margin-left:8px; vertical-align:middle; }
+  .pox-dot-nav{ position:absolute; top:-5px; right:-5px; margin:0; width:11px; height:11px; background:var(--dot-nav);
+                box-shadow:0 0 0 2px var(--nav-bg); }
+  .pox-sr{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+  .pox-dot[hidden], .pox-sr[hidden]{ display:none !important; }
   @media (max-width:430px){
     #poxNav .pox-theme-btn{ display:none; }
     #poxNav .pox-theme-menu{ display:block; }
@@ -65,13 +75,13 @@
     </button>
     <!-- 未ログイン時のみ表示（ログイン後は非表示にして ☰ 内のログアウトへ） -->
     <a href="/login" id="navLogin" style="color:var(--nav-sub);text-decoration:none;white-space:nowrap">ログイン</a>
-    <button id="navMenuBtn" aria-label="メニュー" aria-expanded="false"
-            style="background:none;border:1px solid var(--nav-sub);color:var(--nav-sub);border-radius:4px;padding:2px 10px;font-size:16px;cursor:pointer;line-height:1.5">☰</button>
+    <button id="navMenuBtn" aria-label="{{ NOTICE_TEXT.menu }}" aria-expanded="false"
+            style="background:none;border:1px solid var(--nav-sub);color:var(--nav-sub);border-radius:4px;padding:2px 10px;font-size:16px;cursor:pointer;line-height:1.5">☰<span class="pox-dot pox-dot-nav" id="navDot" hidden aria-hidden="true"></span></button>
     <div id="navMenu" hidden
          style="position:absolute;top:100%;right:0;margin-top:8px;background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;box-shadow:0 6px 24px var(--shadow);min-width:200px;padding:6px;z-index:200">
       <!-- hidden 項目は inline display を付けない（display:block は hidden の既定 display:none を上書きしてしまうため）。表示は JS で style.display を付与する。 -->
       <div id="navMenuId" hidden style="font-size:11px;color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;word-break:break-all"></div>
-      <a href="#" id="menuInbox" hidden style="padding:9px 10px;color:var(--link);text-decoration:none;border-radius:4px">受信箱</a>
+      <a href="#" id="menuInbox" hidden style="padding:9px 10px;color:var(--link);text-decoration:none;border-radius:4px">受信箱<span class="pox-dot" id="menuInboxDot" hidden aria-hidden="true"></span><span class="pox-sr" id="menuInboxNew" hidden>{{ NOTICE_TEXT.inbox_new }}</span></a>
       <a href="#" id="menuMypage" hidden style="padding:9px 10px;color:var(--link);text-decoration:none;border-radius:4px">マイページ</a>
       <a href="/about" style="display:block;padding:9px 10px;color:var(--link);text-decoration:none;border-radius:4px">PoXとは</a>
       <a href="/privacy" style="display:block;padding:9px 10px;color:var(--link);text-decoration:none;border-radius:4px">プライバシー</a>
@@ -112,7 +122,38 @@ window.PoX = (function(){
     }
     return false;
   }
-  return { me, handle, loginRedirect };
+  /* 新しいお知らせの点（指示書107 §1）。ページを開いたときに 1 回だけ聞く（くり返し聞かない・結果はこのページの中だけ）。
+     返事は「点を出すか」「マイページの 1 行を出すか」の二つだけ。聞けなかったときは、点を出さないだけ（画面は止めない）。
+     行き先の画面（申請の詳細・会話・相手のページ）は window.POX_DOT_LATER を立て、印を消した後に自分で呼ぶ */
+  let _dot = null;
+  function showDot(d) {
+    if (!d || d.dot !== true) return;
+    ["navDot", "menuInboxDot", "menuInboxNew"].forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = false; });
+    var b = document.getElementById("navMenuBtn");
+    if (b) b.setAttribute("aria-label", {{ NOTICE_TEXT.menu_new|tojson }});
+  }
+  function notices() {
+    if (_dot) return _dot;
+    _dot = (async function () {
+      if (!(await me())) return null;
+      try {
+        const r = await fetch("/api/my/notice_dot", { cache: "no-store" });
+        if (!r.ok) return null;
+        const d = await r.json();
+        return { dot: d.dot === true, line: d.line === true };
+      } catch (e) { return null; }
+    })();
+    _dot.then(showDot);
+    return _dot;
+  }
+  /* 行き先の中身が表示できた後に呼ぶ（本人の印だけが消える）。失敗しても画面は止めない */
+  async function opened(other, page) {
+    try {
+      await fetch("/api/my/notices/opened", { method: "POST", headers: { "Content-Type": "application/json" },
+                                              body: JSON.stringify({ with: other, page: page }) });
+    } catch (e) { /* 消えないだけ */ }
+  }
+  return { me, handle, loginRedirect, notices, opened };
 })();
 
 (function(){
@@ -147,6 +188,7 @@ window.PoX = (function(){
       mInbox.hidden  = false; mInbox.style.display  = "block"; mInbox.href  = "/inbox?id="  + encodeURIComponent(sid);
       mMypage.hidden = false; mMypage.style.display = "block"; mMypage.href = "/mypage?id=" + encodeURIComponent(sid);
       mLogout.hidden = false; mLogout.style.display = "block";
+      if (!window.POX_DOT_LATER) PoX.notices();     // 行き先の画面は、印を消した後に自分で聞く（指示書107 §1）
       mLogout.onclick = async function(e){
         e.preventDefault();
         try { await fetch("/auth/logout", {method:"POST"}); } catch(_){}

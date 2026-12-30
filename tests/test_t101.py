@@ -385,8 +385,9 @@ def test_t728_old_saved_versions_and_inbox_same_as_main(xs, monkeypatch):
     # d101-v1 でない申請の受信箱：テンプレートは d101-v1 の部分を除けば main と 1 バイトも同じ・受信の口は前の形の文だけ返す
     import t106_screens as P106                                                               # 指示書106 で直した受信箱は前の値に読み替える
     import t109_screens as P109                                                               # 指示書109 で直した受信箱も
+    import t107_screens as P107                                                               # 指示書107 で直した受信箱も
     for f in RV.MAIN_SHA256:
-        assert P106.main_sha256(f, P109.main_sha256(f, RV.reverted_sha256(f))) == RV.MAIN_SHA256[f], f
+        assert P106.main_sha256(f, P109.main_sha256(f, P107.main_sha256(f, RV.reverted_sha256(f)))) == RV.MAIN_SHA256[f], f
     t = open(os.path.join(ROOT, "templates", "inbox.html"), encoding="utf-8").read()
     assert t.count("renderD101(") == 2 and 'd.layout === "d101-v1" && d.screen3 && o' in t     # 呼ぶのは d101-v1 の申請だけ
     assert _offer().status_code == 200                                                        # 前のカード（v0.4 の形の架空の 1 組）

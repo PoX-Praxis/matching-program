@@ -219,7 +219,7 @@ def test_t775_no_approved_text(db):
     inbox = TPL("inbox.html")
     body = inbox[inbox.index("async function doApprove"):inbox.index("function escHtml")]
     assert "if (!data.established) {" in body and "showApproveNote(card, REG_TEXT.not_yet)" in body
-    assert body.index("if (!data.established) {") < body.index("alert(`接続成立！`)")
+    assert body.index("if (!data.established) {") < body.index("showConnected(")   # 指示書107 §4: 成立したときだけ「つながりました」の画面
     assert T["not_yet"] == "まだつながっていません。時間をおいて、もう一度お試しください。"
 
 

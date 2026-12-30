@@ -724,3 +724,45 @@ def test_t794_phone_width(db):
     assert T["blocking"] in out["4_after_end_closer_blocking"]["text"] and T["blocking_apply"] in out["4_after_end_closer_blocking"]["text"]
     assert T["block_check"] in out["6_decline_confirm"]["text"] and T["blocks_head"] in out["7_mypage_blocks"]["text"]
     assert T["conversation_ended"] in out["8_conversation_ended"]["text"]
+
+
+# ── 795 承認で成立を書くときの同時押し：同じ承認が 2 つ同時に届く・二人が同時に申請する → 成立はちょうど 1 件 ──────────────
+def _at_once(*calls):
+    go = threading.Barrier(len(calls))
+
+    def run(frm, to):
+        go.wait()
+        _offer(frm, to)
+    th = [threading.Thread(target=run, args=c) for c in calls]
+    [t.start() for t in th]
+    [t.join() for t in th]
+
+
+def _one_connection(a, b):
+    return (len(_pair_events("connection.established", a, b)) == 1 and ledger.is_connected(a, b, db_path=appmod.DB)
+            and ledger.is_connected(b, a, db_path=appmod.DB) and _state(a, b)["state"] == _state(b, a)["state"] == "connected")
+
+
+def test_t795_establish_at_once(db):
+    """main 1d792ab では、二重の承認で成立が 2 件書かれた。いまは二人の鍵（pair_lock）で一つずつ。
+    SQLite はブラウザの口（/approve）から、Postgres は別々のプロセスから（POX_TEST_PG_DSN があるときだけ）。"""
+    for i in range(5):
+        a, b = f"w{i}_a", f"w{i}_b"
+        _register(a, b)
+        assert _offer(a, b).status_code == 200                                        # a の申請
+        _at_once((b, a), (b, a))                                                      # b の同じ承認が 2 つ同時に
+        assert _one_connection(a, b), ("同じ承認", i)
+        a, b = f"m{i}_a", f"m{i}_b"
+        _register(a, b)
+        _at_once((a, b), (b, a))                                                      # 二人が同時に申請する
+        assert _one_connection(a, b), ("同時の申請", i)
+    assert le.verify_chain(db_path=db)["ok"] is True
+    dsn = os.environ.get("POX_TEST_PG_DSN")
+    if not dsn:
+        return
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "t109_pg.py"), "approve"],
+                       env={**os.environ, "DATABASE_URL": dsn}, capture_output=True, text=True, timeout=300, cwd=ROOT)
+    assert r.returncode == 0, r.stderr[-3000:]
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    assert out["postgres"] is True and out["chain"] is True
+    assert out["same_twice"] == [[1, True]] * 5 and out["both_apply"] == [[1, True]] * 5, out

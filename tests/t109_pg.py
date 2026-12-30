@@ -2,7 +2,8 @@
 通らないか。テストのファイルではない（test_t109 が DATABASE_URL を付けて別のプロセスで動かす）。架空の人だけ。
 
 表は schema._PG_DDL のうち、台帳・申請・印・旧接続の 4 つだけを作る（手元の Postgres に pgvector が無くてもよい）。
-押すのは別々のプロセス（それぞれの接続）。結果は数だけを JSON で 1 行。"""
+押すのは別々のプロセス（それぞれの接続）。結果は数だけを JSON で 1 行。
+引数 approve のときは、承認で成立を書くときの同時押しだけ（テスト 795）：同じ承認が 2 つ同時に届く／二人が同時に申請する。"""
 import json
 import multiprocessing as mp
 import os
@@ -89,6 +90,37 @@ def _b_worker(frm, to, recreate, go):
         ledger.approve(frm, to, db_path=DB)
 
 
+def _approve_worker(frm, to, go):
+    go.wait()
+    ledger.approve(frm, to, db_path=DB)
+
+
+def _connected(a, b):
+    return ledger.is_connected(a, b, db_path=DB) and ledger.is_connected(b, a, db_path=DB)
+
+
+def approve_main(rounds=5):
+    """同じ承認が 2 つ同時に届く・二人が同時に申請する。組ごとに connection.established の数と、二人ともつながっているか。"""
+    _setup()
+    ctx = mp.get_context("fork")
+    out = {"postgres": True, "same_twice": [], "both_apply": []}
+    for i in range(rounds):
+        a, b = f"pg_s{i}_a", f"pg_s{i}_b"
+        _register(a, b)
+        ledger.approve(a, b, db_path=DB)                          # a の申請
+        go = ctx.Barrier(2)
+        _run([ctx.Process(target=_approve_worker, args=(b, a, go)) for _ in range(2)])   # b の同じ承認が 2 つ同時に
+        out["same_twice"].append([len(_pair("connection.established", a, b)), _connected(a, b)])
+        a, b = f"pg_m{i}_a", f"pg_m{i}_b"
+        _register(a, b)
+        go = ctx.Barrier(2)
+        _run([ctx.Process(target=_approve_worker, args=(a, b, go)),                   # 二人が同時に申請する
+              ctx.Process(target=_approve_worker, args=(b, a, go))])
+        out["both_apply"].append([len(_pair("connection.established", a, b)), _connected(a, b)])
+    out["chain"] = le.verify_chain(db_path=DB)["ok"]
+    print(json.dumps(out, sort_keys=True))
+
+
 def _run(procs):
     [p.start() for p in procs]
     [p.join(60) for p in procs]
@@ -134,4 +166,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    approve_main() if sys.argv[1:] == ["approve"] else main()

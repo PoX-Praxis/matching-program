@@ -83,9 +83,11 @@
       <button class="btn btn-connect" id="btnOffer" onclick="doConnect(this)">つながりたいと伝える</button>
       <button class="btn btn-connect" id="btnExplainOffer" style="display:none" onclick="doConnect(this)">内容を確認して申請する</button>
     </div>
-    <div style="display:none">
-      <button class="btn btn-msg" id="btnWithdraw" style="display:none" onclick="doWithdraw(this)">取り下げる</button>
-      <button class="btn btn-msg" id="btnDm" style="display:none" onclick="sendMsg()">メッセージを送る</button>
+    <!-- 申請の後・つながった後のボタン。並べ方は上の connectActions と同じ（指示書106 の直し：指示書69 順3 から、この枠が
+         display:none のままで、二つのボタンが見えなかった。どの状態で出すかは refreshConnectState のまま） -->
+    <div style="display:flex;gap:10px;flex-wrap:wrap" id="stateActions">
+      <button class="btn btn-msg btn-tap" id="btnWithdraw" style="display:none" onclick="doWithdraw(this)">取り下げる</button>
+      <button class="btn btn-msg btn-tap" id="btnDm" style="display:none" onclick="sendMsg()">メッセージを送る</button>
     </div>
     <div id="notice"></div>
     <!-- 承認までのやり取り（指示書74 §3）。申請中は書ける。承認の後は、承認時の説明と一緒に読むだけ。 -->

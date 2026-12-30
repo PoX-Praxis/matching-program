@@ -1,14 +1,18 @@
-"""指示書106 — 未登録の人の申請を止める・ログインの後の画面を直す（テスト 766〜778）。架空の人だけ。
+"""指示書106 — 未登録の人の申請を止める・ログインの後の画面を直す（テスト 766〜780）。架空の人だけ。
 
 登録の判定（`src/registration.py`）は台帳の profile.structured。成立の根拠（`_conn_ref_resolver`）は本物のまま使う
 （ほかのテストのように、すべての人に根拠があるふりをしない）。費用 0（AI は動かさない）。
 """
+import contextlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+from html.parser import HTMLParser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "src"), os.path.join(ROOT, "scripts")]
@@ -309,6 +313,137 @@ def test_t778_tap_targets_texts_and_count(db, tmp_path):
     src = open(os.path.join(ROOT, "scripts", "t106_count.py"), encoding="utf-8").read()
     assert "import app" not in src and not re.search(r"\b(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)\b", src.split('"""', 2)[2])
     assert "default_transaction_read_only=on" in src and "SHOW transaction_read_only" in src
+
+
+# ── 779・780 直し：プロフィールの［取り下げる］［メッセージを送る］が、枠も含めて見える（#172 から枠が display:none だった）──────
+# どの状態で出すかの決まりは変えていない。申請中：［取り下げる］だけ／未登録で申請中：文2・［登録する］・［取り下げる］
+# ／つながっている：［メッセージを送る］だけ／未ログイン・申請前・見送り：どちらも出ない
+_STATE_IDS = ["btnWithdraw", "btnDm", "btnOffer", "btnExplainOffer", "btnLogin", "regBox", "stateActions", "connectActions"]
+
+
+def _profile_world():
+    """架空の人：見られる人 u_b（登録済み・表示用のプロフィールもある）と、見る人 6 通り。"""
+    from db import save_profile
+    save_profile("u_b", {"schema_version": "v4", "headline": "架空の一行紹介", "pursuing": "架空の意志"}, db_path=appmod.DB)
+    _register("u_b")
+    for s in ("u_pend", "u_conn", "u_none", "u_decl"):
+        _register(s)
+    assert _offer("u_pend", "u_b").status_code == 200                      # 申請中
+    _seed_pending("u_unreg", "u_b")                                         # 未登録で申請中（前の仕組みで残っている申請）
+    assert _offer("u_conn", "u_b").status_code == 200
+    assert _cli("u_b").post("/approve", json={"to_id": "u_conn"}).get_json()["established"] is True   # つながっている
+    assert _offer("u_decl", "u_b").status_code == 200
+    assert _cli("u_b").post("/api/connections/decline", json={"to_id": "u_decl"}).status_code == 200  # 見送り
+    states = {s: ledger.connection_state(s, "u_b", db_path=appmod.DB)
+              for s in ("u_pend", "u_unreg", "u_conn", "u_none", "u_decl")}
+    assert states == {"u_pend": "pending_out", "u_unreg": "pending_out", "u_conn": "connected",
+                      "u_none": "none", "u_decl": "declined_out"}
+
+
+# 見る人 → （見えるべきもの, 文）。ほかの _STATE_IDS のボタン・欄は見えない
+_EXPECT = {
+    "u_pend": ({"btnWithdraw"}, None),
+    "u_unreg": ({"btnWithdraw", "regBox"}, "applied_wait"),
+    "u_conn": ({"btnDm"}, None),
+    None: ({"btnLogin"}, None),                                             # 未ログイン
+    "u_none": ({"btnOffer"}, None),                                         # 申請前
+    "u_decl": (set(), None),                                                # 見送られた
+}
+_BUTTONS = {"btnWithdraw", "btnDm", "btnOffer", "btnExplainOffer", "btnLogin", "regBox"}
+
+
+@contextlib.contextmanager
+def _live_server():
+    from werkzeug.serving import make_server
+    srv = make_server("127.0.0.1", 0, appmod.app, threaded=True)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        yield f"http://127.0.0.1:{srv.server_port}"
+    finally:
+        srv.shutdown()
+
+
+def _cookie(sid):
+    return appmod.app.session_interface.get_signing_serializer(appmod.app).dumps({"subject_id": sid})
+
+
+class _Tree(HTMLParser):
+    """描いた HTML の要素の木（親・id・class・style の display だけ）。"""
+    VOID = {"input", "br", "img", "meta", "link", "hr", "source", "area", "base", "col", "embed", "param", "track", "wbr"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.els, self.stack = [], []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        m = re.search(r"display\s*:\s*([a-z-]+)", a.get("style") or "")
+        self.els.append({"tag": tag, "id": a.get("id"), "cls": a.get("class") or "", "display": m.group(1) if m else "",
+                         "parent": self.stack[-1] if self.stack else None})
+        if tag not in self.VOID:
+            self.stack.append(len(self.els) - 1)
+
+    def handle_endtag(self, tag):
+        for k in range(len(self.stack) - 1, -1, -1):
+            if self.els[self.stack[k]]["tag"] == tag:
+                del self.stack[k:]
+                return
+
+
+def test_t779_profile_buttons_visible_with_frames(db):
+    """本物の HTML の木の上で、本物の script を動かす（tests/t106_dom.js。fetch は本物のサーバー）。CI でも動く。"""
+    if not shutil.which("node"):
+        pytest.skip("node が無い環境")
+    _profile_world()
+    html = _cli().get("/profile/u_b").get_data(as_text=True)
+    tree = _Tree()
+    tree.feed(html)
+    script = next(m.group(1) for m in re.finditer(r"<script>(.*?)</script>", html, re.S) if "async function init()" in m.group(1))
+    with _live_server() as base:
+        for viewer, (want, text) in _EXPECT.items():
+            inp = {"tree": tree.els, "script": script, "base": base, "cookie": f"session={_cookie(viewer)}" if viewer else None,
+                   "sid": viewer, "ids": _STATE_IDS}
+            r = subprocess.run(["node", os.path.join(ROOT, "tests", "t106_dom.js")], input=json.dumps(inp),
+                               capture_output=True, text=True, timeout=60)
+            assert r.returncode == 0, r.stderr
+            out = json.loads(r.stdout)
+            seen = {i for i in _BUTTONS if out["ids"][i]["visible"]}
+            assert seen == want, (viewer, seen, {i: out["ids"][i] for i in _BUTTONS})
+            if text:
+                assert out["text"]["regText"] == T[text]                                               # 文2
+            assert out["ids"]["stateActions"]["visible"] and out["ids"]["connectActions"]["visible"]   # 枠は隠さない
+            assert out["login"] is False                                                              # 開いただけでは移らない
+    # 枠：二つのボタンの親は、上の connectActions と同じ並べ方（前は display:none の枠）
+    ids = {e["id"]: e for e in tree.els if e["id"]}
+    for b in ("btnWithdraw", "btnDm"):
+        par = tree.els[ids[b]["parent"]]
+        assert par["id"] == "stateActions" and par["display"] == "flex" and "btn-tap" in ids[b]["cls"].split()
+    tag = lambda i: re.search(rf'<div [^>]*id="{i}"[^>]*>', html).group(0)                                # noqa: E731
+    assert tag("stateActions").replace('id="stateActions"', "") == tag("connectActions").replace('id="connectActions"', "")
+
+
+def test_t780_profile_buttons_in_browser(db):
+    """本物のブラウザ（幅 390px）で、見えるか（上の枠・CSS も含めて）と、高さ 44px 以上。playwright が無い所では飛ばす。"""
+    if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode:
+        pytest.skip("playwright（node）が無い環境")
+    _profile_world()
+    cases = [{"name": v or "anon", "cookie": _cookie(v) if v else None, "path": "/profile/u_b"} for v in _EXPECT]
+    with _live_server() as base:
+        inp = {"base": base, "cookie_name": appmod.app.config["SESSION_COOKIE_NAME"], "cases": cases, "ids": _STATE_IDS}
+        r = subprocess.run(["node", os.path.join(ROOT, "tests", "t106_browser.js")], input=json.dumps(inp),
+                           capture_output=True, text=True, timeout=180)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    for viewer, (want, text) in _EXPECT.items():
+        o = out[viewer or "anon"]
+        seen = {i for i in _BUTTONS if o["ids"][i]["visible"]}
+        assert seen == want, (viewer, seen)
+        for i in seen & {"btnWithdraw", "btnDm", "btnLogin"}:                  # 106 で足した・直したボタン（btnOffer は前のまま 40px）
+            assert o["ids"][i]["h"] >= 44, (viewer, i, o["ids"][i])
+        if "regBox" in want:
+            assert o["regText"] == T[text] and o["ids"]["regBoxLink"]["visible"] and o["ids"]["regBoxLink"]["h"] >= 44
+        assert o["overflow"] is False
 
 
 # ── 手伝い ────────────────────────────────────────────────────────────────────────────────────

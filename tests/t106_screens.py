@@ -6,7 +6,7 @@
 
 # (いまの sha256, 指示書106 の前の sha256)
 TEMPLATES_106 = {
-    "templates/profile.html": ("7692f202e86790a9c736ed717c071cd3c4a4f76331ebae5bf479bad4ab8119ff",
+    "templates/profile.html": ("2c2c0b3f6a8e06fa16fa7c70afca324b2188ae668135e5f8defc4617a3e028d4",
                                "62e81c073cf56f5953ff657e832713dc52c7f0c34ef907e7f54c64021887dbfe"),
     "templates/mypage.html": ("2330b0a0d24921d86a73e900af75b1759d1b2284f50595eb9438b39f7b11c8dc",
                               "5a0cbd96019a863fba9a4dea216c01336ee11d354ae952a81a9af8211f6b8742"),

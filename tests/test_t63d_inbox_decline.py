@@ -168,6 +168,8 @@ def test_t300c_offer_time_basis_after_offerer_restructures(world):
 
 # ── 301 v4 の相手（現状と比べた方向）は「照合は相手の現状の全体で行っています」 ─────────────────────
 def test_t301_v4_counterpart_whole_state_note(world):
+    from t106_register import register
+    register("c_v4ok")                        # 指示書106: 申請の前に登録が要る（準備だけ）
     assert _cli("c_v4ok").post("/approve", json={"to_id": "me"}).status_code == 200
     x = _reason("me", "c_v4ok")["reasons"][0]
     assert x["kind"] == "fill_mine" and x["offer_label"] == "相手が応えるもの"

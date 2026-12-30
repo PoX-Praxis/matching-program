@@ -52,6 +52,8 @@ def test_t328_reason_not_stopped_by_others(world):
     pid = v5.live_necessities_v5("c_ok", db_path=appmod.DB)[0]["purpose_id"]
     assert _cli("c_ok").post("/approve", json={"to_id": "me", "purpose_id": pid}).status_code == 200
     _stale(world, "u_old")
+    from t106_register import register
+    register("u_old")                         # 指示書106: 申請の前に登録が要る（準備だけ）
     r = _cli("me").get("/api/connections/reason?with=c_ok").get_json()
     assert r["reason"] and r["reason"]["reasons"]                             # 以前は {"reason": None} になった
     assert _cli("u_old").post("/approve", json={"to_id": "me"}).status_code == 200

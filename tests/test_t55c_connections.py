@@ -31,6 +31,8 @@ def db(monkeypatch):
     # 根拠（profile.structured）の有無は成立の条件だが、この PR の関心ではないので満たしておく
     monkeypatch.setattr(appmod, "_conn_ref_resolver",
                         lambda s: {"profile_snapshot_hash": f"h_{s}", "necessity_hash": None})
+    from t106_register import register
+    register("u_a", "u_b", "u_c")             # 指示書106: 未登録の人は申請・承認できないので、準備で登録する
     return appmod.DB
 
 

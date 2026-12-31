@@ -248,6 +248,14 @@ v3.1（意志/求めている/能力/フェーズ）から v4（意志 + 現状4
   - お知らせ欄 `/api/my/notices`（文は `notices.LINES`・名前は出すときに引く）。消すのは画面が中身を描いた後の `POST /api/my/notices/opened`（会話 → connected・相手のページ → closed・申請の詳細 → その人の request 全部）。受信箱を見ただけでは消えない。入れる前の申請にはさかのぼらない
   - 画面の文は `notices.TEXT`（テンプレートには NOTICE_TEXT）。受信箱「受信箱」・メッセージは行の一覧（60 字・「新しいメッセージ」）・承認した直後は「〇〇さんとつながりました。」（見出しに移る）・取り下げはページの中の確認（相手のページとマイページ）・取り下げの口は `pair_lock` の中・about の 1 文を消した
   - テスト 796〜820（`tests/test_t107.py`・ブラウザは `tests/t107_browser.js`・Postgres は `tests/t107_pg.py`）。画面の固定は `tests/t107_screens.py`。写しは `local/t107_shots/report/`。ポリシーに要る文は報告107 §7
+- [ ] 指示書110 順1（うまくいかないときの画面）は報告して止まった（`docs/reports/110.md`）。マージは KAORU。本番で試さない（承認・見送り・確定を押さない）
+  - 文は `src/failure_text.py` の 1 か所（テンプレートには FAIL_TEXT）。失敗の文は押したボタンのすぐ下の枠（role=alert）・小窓なし。書いた文は画面の欄に残すだけ（端末・URL・ログに入れない）
+  - ログイン前の登録は貼る欄の代わりに §1 の枠（確かめが 401 のときだけ）。文のある画面（登録・メッセージ・申し出・やり取り・見送りの補足）は 401 でも移らず「ログインが切れました…」・［別のタブでログインする］。共通の部品は `_nav.html` の `PoX.handle(res, {keep})`・`beforeSend`（押すたびに確かめ直す・別の人なら送らない）・`session()`（確かめの失敗は未ログインと見なさない）
+  - 確定：`drafts.confirm_lock`（Postgres は advisory lock 906736・人ごと）の中で下書きを読み直し、確定済みなら何も書かずに 202 already_confirmed。途中で止まった確定は次で終える。ハンドルが確定の間に取られたら handle_lost。台帳の形は変えていない
+  - メッセージ：1 通ごとの印 client_key（`messages.CLIENT_KEY_RE`）・一意の決まり `messages_client_key`（from_id, client_key）。同じ印は前の 1 通を 200 で返す（接続の確かめより先）・ほかの宛先は 409。印なしは今までどおり
+  - 見送りのやり直しは `ledger.redecline`（pair_lock の中）：もう見送っていれば 200（受けないの付け直しが効く・補足は入れない）・つながっている 409・ほか 404（文は `failure_text.DECLINE_*`）
+  - 日付は日本の時刻（`src/jst_date.py`・画面は `PoX.jstYmd`・`jstMd`）。相手のページで状態が読めなければボタンを出さず、107 のお知らせを消さない
+  - テスト 821〜837（`tests/test_t110.py`・ブラウザ `tests/t110_browser.js`・Postgres `tests/t110_pg.py`）。画面の固定の読み替えは `tests/t110_screens.py`。写しは `local/t110_shots/report/`。残っている画面の一覧は報告110 §6
 - [ ] Render デプロイ後の動作確認（登録 → マイページ v4 表示）
 - [ ] Windows PC で Qwen3-Embedding ローカルサーバー起動
   - `py -m pip install -r requirements.txt`（`pip` でなく `py -m pip`）

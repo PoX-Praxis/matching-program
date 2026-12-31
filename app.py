@@ -1557,9 +1557,34 @@ def confirm_draft(draft_id):
         return jsonify({"error": "この下書きは個人の確定対象ではありません"}), 400
     if not is_postgres():
         return jsonify({"error": "v4 は Postgres（DATABASE_URL）が必要です"}), 503
-
-    import v5
+    # 同じ下書きの確定は 1 回だけ効く（指示書110 §3）。同じ人の確定を一つずつにし、鍵の中で下書きを読み直す。
+    # すでに確定していれば、何も書かずに「確定しました」を返す（返事が届かずに押し直したとき・二つが同時に来たとき）。
+    # 前の確定が途中で止まっていたら（下書きは確定の最後に confirmed にする）、ここで残りを終える
     cbody = request.get_json(force=True, silent=True) or {}
+    with drafts.confirm_lock(d["subject_id"], db_path=DB):
+        d = drafts.get_draft(draft_id, db_path=DB)
+        if d is None:
+            return jsonify({"error": "下書きが見つかりません"}), 404
+        if d["status"] == "confirmed":
+            return _confirm_already(d, cbody)
+        return _confirm_draft_locked(draft_id, d, cbody)
+
+
+def _confirm_already(d, cbody):
+    """すでに確定した下書き（指示書110 §3）。何も書かない。ハンドルが付いていなければ、付いていないと伝える。"""
+    import handles
+    pid = d["subject_id"]
+    h = handles.get_handle(pid, db_path=DB)
+    return jsonify({
+        "id": pid, "draft_id": d["draft_id"], "confirmed": True, "already_confirmed": True,
+        "handle": h, "handle_lost": bool(not h and (cbody.get("handle") or "").strip()),
+        "attempt_n": d["attempt_n"], "route": None, "unchanged": False, "history_added": None,
+        "status_url": f"/v4/seekers/{pid}/status",
+    }), 202
+
+
+def _confirm_draft_locked(draft_id, d, cbody):
+    import v5
     v5_doc = None
     if v5.is_v5(d["payload"]):
         v5_doc = {k: v for k, v in d["payload"].items() if k != "_narrative"}
@@ -1659,17 +1684,21 @@ def confirm_draft(draft_id):
             generator_tag=generator_tag, attempt_n=d["attempt_n"],
             actor=pid, db_path=DB)
 
+    handle_lost = False
     if new_handle:
         try:
             handles.set_handle(d["subject_id"], new_handle, db_path=DB)
         except (handles.HandleTaken, handles.HandleImmutable) as e:   # 確認と書き込みの間に取られた
-            app.logger.warning(f"[handle] 設定できませんでした（確定は成功・後から設定可）: {e}")
+            app.logger.warning(f"[handle] 設定できませんでした（確定は成功・後から設定可）: {type(e).__name__}")
+            handle_lost = handles.get_handle(d["subject_id"], db_path=DB) is None   # 画面で伝える（指示書110 §3）
     drafts.set_status(draft_id, "confirmed", db_path=DB)
     # churn（指示書35 §3）: 内容が前回と同一なら台帳もスナップショットも記録されない（仕様どおり）。
     # 「何も起きなかった」ように見えないよう、確定時に利用者へ伝える材料を返す。
-    unchanged = bool(prof.get("skipped"))
+    # 指示書110 §3: 前の確定が途中で止まっていて、その時に書いた時点だった（下書きを貼った後の記録）なら、
+    # 「変更がない」とは言わない（履歴には、その時に足されている）
+    unchanged = bool(prof.get("skipped")) and not _structured_after(pid, d.get("updated_at"))
     return jsonify({
-        "id": pid, "draft_id": draft_id, "confirmed": True,
+        "id": pid, "draft_id": draft_id, "confirmed": True, "handle_lost": handle_lost,
         "handle": handles.get_handle(pid, db_path=DB),
         "attempt_n": d["attempt_n"],
         "route": "fallback" if is_fallback else "user-supplied",
@@ -1677,6 +1706,19 @@ def confirm_draft(draft_id):
         "history_added": not unchanged,
         "status_url": f"/v4/seekers/{pid}/status",
     }), 202
+
+
+def _structured_after(subject_id, since):
+    """subject の最後の profile.structured が since（下書きを最後に貼った時）より後か（指示書110 §3）。分からなければ False。"""
+    from ledger import _at
+    import ledger_events as le
+    t = _at(since)
+    if t is None:
+        return False
+    evs = [e for e in le.get_events(type_="profile.structured", actor=subject_id, db_path=DB)
+           if (e.get("payload") or {}).get("subject_id") == subject_id]
+    last = _at(evs[-1].get("at")) if evs else None
+    return bool(last and last >= t)
 
 
 def _seeker_live_necessity_id(seeker_id, *, db_path=None):
@@ -2627,7 +2669,8 @@ def _registration_text():
     import registration as REG
     import connection_text as CT
     import notices as N                                # 指示書107 の画面の文（src/notices.py の 1 か所）
-    return {"REG_TEXT": REG.TEXT, "CONN_TEXT": CT.TEXT, "NOTICE_TEXT": N.TEXT}
+    import failure_text as FT                          # 指示書110 の画面の文（src/failure_text.py の 1 か所）
+    return {"REG_TEXT": REG.TEXT, "CONN_TEXT": CT.TEXT, "NOTICE_TEXT": N.TEXT, "FAIL_TEXT": FT.TEXT}
 
 
 def _checked_card(view):
@@ -2768,7 +2811,16 @@ def decline_connection_request():
         return jsonify({"error": str(e)}), 400
     block = body.get("block") is True                  # 「今後は受けない」（指示書109 §4-1 の 1。最初は入っていない）
     if not decline_request(me, other, db_path=DB, block=block):
-        return jsonify({"error": "見送る申し出がありません"}), 404
+        # 指示書110 §5: 見送る申請が無い。自分がもう見送っていれば成功（「受けない」のやり直しも効く・補足は二重に届けない）。
+        # 取り下げられた・終わった／もうつながっている、は文を返す（画面はこの文を出す）
+        import failure_text as FT
+        from ledger import redecline
+        why = redecline(me, other, db_path=DB, block=block)
+        if why == "declined":
+            return jsonify({"declined": True, "already": True}), 200
+        if why == "connected":
+            return jsonify(FT.DECLINE_CONNECTED), 409
+        return jsonify(FT.DECLINE_GONE), 404
     _xs.delete_pending(other, me, db_path=DB)          # 申請に添えた説明の表示を消す（§4。見送りは残さない）
     _xs.delete_pending(me, other, db_path=DB)          # 見送った人の申請も取り下げた（指示書109 §3）ので、その表示も消す
     import notices as N                                # 申請の「まだ開いていない」の印（指示書107 §2）。見送りには点を付けない
@@ -3597,12 +3649,10 @@ def _exchange_render(me, other):
 
 
 def _month_day(at):
-    """「11月15日」（受信箱の届いた日と同じ形。指示書74 追補2）。読めなければ空。"""
-    try:
-        _, mo, d = str(at or "")[:10].split("-")
-        return f"{int(mo)}月{int(d)}日"
-    except ValueError:
-        return ""
+    """「11月15日」（受信箱の届いた日と同じ形。指示書74 追補2）。読めなければ空。
+    日本の時刻の日付（指示書110 §6。前は UTC の日付で、日本の 0〜9 時の出来事が 1 日早く出ていた）。"""
+    import jst_date
+    return jst_date.month_day(at)
 
 
 @app.get("/api/explanations/exchange")
@@ -4384,13 +4434,27 @@ def post_message():
     attachment_url = body.get("attachment_url")
     if not from_id or not to_id or (not msg_body and not attachment_url):
         return jsonify({"error": "from_id, to_id, body か attachment_url が必要です"}), 400
+    # 送る画面が 1 通ごとに作る鍵（指示書110 §4。無くても送れる）。同じ送り手・同じ鍵なら、前のメッセージを返す。
+    # 接続が終わった後のやり直しでも、前のメッセージがあれば成功（接続の確かめより先に見る）
+    import messages as _msgs
+    client_key = body.get("client_key")
+    if client_key is not None and not (isinstance(client_key, str) and _msgs.CLIENT_KEY_RE.match(client_key)):
+        return jsonify({"error": "送る鍵の形が違います。画面を読み込み直してください。"}), 400
+    if client_key:
+        prev = _msgs.sent_with_key(from_id, client_key, db_path=DB)
+        if prev:
+            if prev["to_id"] != to_id:                             # 画面は宛先が変われば鍵を作り直す。ほかの宛先には返さない
+                return jsonify({"error": "送る鍵が、ほかの宛先のメッセージと同じです。画面を読み込み直してください。"}), 409
+            return jsonify({**prev, "replay": True}), 200
     # DM は接続の成立後だけ（指示書55 §0-10）。接続前は「申し出」（とその文）だけを送れる。
     from ledger import is_connected, pair_view
     if not is_connected(from_id, to_id, db_path=DB):
         if pair_view(from_id, to_id, db_path=DB)["ended"]:        # 終わった接続の二人（指示書109 §5）
             return jsonify({"error": "closed", "message": _CT.TEXT["messages_closed"]}), 403
         return jsonify({"error": "メッセージは接続が成立してから送れます。まず「つながりたいと伝える」から申し出てください。"}), 403
-    msg = send_message(from_id, to_id, msg_body, attachment_url=attachment_url, db_path=DB)
+    msg = send_message(from_id, to_id, msg_body, attachment_url=attachment_url, db_path=DB, client_key=client_key or None)
+    if msg.get("replay"):                                          # 同じ鍵が同時に来た（後のものは書かない）
+        return jsonify(msg), 200
     return jsonify(msg), 201
 
 

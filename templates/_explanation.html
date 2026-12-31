@@ -195,10 +195,19 @@ window.PoXExplain = (function () {
       const t = root.querySelector("textarea").value.trim();
       if (!t) return;
       send.disabled = true;
+      // 指示書110 §2: 書いた文が画面にあるので、ログインが切れていても飛ばさない（送る前に確かめ直す・別の人なら送らない）
+      let fail = root.querySelector(".ex-x-fail");
+      if (!fail) {
+        fail = document.createElement("div");
+        fail.className = "ex-x-fail"; fail.setAttribute("role", "alert"); fail.hidden = true;
+        root.querySelector(".ex-x-act").after(fail);
+      }
+      if (!(await PoX.beforeSend(fail))) { send.disabled = false; return; }
       try {
         const r = await fetch("/api/explanations/exchange", { method: "POST", headers: { "Content-Type": "application/json" },
                                                               body: JSON.stringify({ to_id: other, text: t }) });
         if (r.ok) { await loadExchange(root, other, opts); return; }
+        if (r.status === 401) { PoX.expired(fail); send.disabled = false; return; }
         const e = await r.json().catch(() => ({}));
         root.querySelector(".ex-x-msg").textContent = e.message || e.error || "送れませんでした";
       } catch (e) { root.querySelector(".ex-x-msg").textContent = "送れませんでした"; }

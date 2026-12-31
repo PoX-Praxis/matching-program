@@ -369,11 +369,11 @@ def test_t807_failed_load_keeps_notice(db):
 def test_t808_destination_asks_after_clearing(db):
     conv, prof, inbox = TPL("conversation.html"), TPL("profile.html"), TPL("inbox.html")
     assert re.search(r"await PoX\.opened\(otherId, \"conversation\"\);\n  PoX\.notices\(\);", conv)
-    assert re.search(r"await PoX\.opened\(profileId, \"profile\"\);\n  PoX\.notices\(\);", prof)
+    assert re.search(r"await PoX\.opened\(profileId, \"profile\"\);\n  PoX\.notices\(true\);", prof)   # 指示書110 §6: 聞き直す
     assert re.search(r"await PoX\.opened\(from, \"request\"\);\n  PoX\.notices\(\);", inbox)
     nav = TPL("_nav.html")
-    assert nav.count("/api/my/notice_dot") == 1 and "if (_dot) return _dot;" in nav    # 1 ページに 1 回だけ聞く
-    assert "setInterval" not in nav[nav.index("function notices()"):nav.index("async function opened")]
+    assert nav.count("/api/my/notice_dot") == 1 and "if (_dot && !force) return _dot;" in nav    # 1 ページに 1 回だけ聞く（指示書110 §6 の聞き直しのときだけ 2 回）
+    assert "setInterval" not in nav[nav.index("function notices(force)"):nav.index("async function opened")]
 
 
 # ── 809 §8-10-5 申請の後に説明が出なくなっても、返事は読めて点が消える ─────────────────────────────────────
@@ -510,8 +510,8 @@ def test_t813_each_source_and_failure(db, monkeypatch):
     for path in ("/inbox", "/mypage", "/profile/n_b", _conv("n_a", "n_c")):
         assert _cli("n_a").get(path).status_code == 200
     nav = TPL("_nav.html")
-    seg = nav[nav.index("function notices()"):nav.index("async function opened")]
-    assert "if (!r.ok) return null;" in seg and "} catch (e) { return null; }" in seg and "d.dot !== true" in nav
+    seg = nav[nav.index("function notices(force)"):nav.index("async function opened")]   # 指示書110 §6: force を足した
+    assert "if (!r.ok) return null;" in seg and "} catch (e) { return null; }" in seg and "var on = d.dot === true;" in nav   # 指示書110 §6: 消すこともある
 
 
 # ── 814 §8-14 取り下げは確認の後だけ・確認の間に相手が承認していたら「もうつながっています」────────────────────────
@@ -693,7 +693,7 @@ def test_t819_names_at_display_time(db):
 # ── 820 §1 点はブラウザに溜めない・本人の二つの はい／いいえ だけ・台帳を全部は読まない ─────────────────────────────
 def test_t820_no_browser_storage_and_small_reads(db, monkeypatch):
     nav = TPL("_nav.html")
-    seg = nav[nav.index("let _dot = null;"):nav.index("return { me, handle, loginRedirect, notices, opened };")]
+    seg = nav[nav.index("let _dot = null;"):nav.index("return { me, handle, loginRedirect, notices, opened,")]   # 指示書110 で足した口も後ろに並ぶ
     assert "localStorage" not in seg and "sessionStorage" not in seg and 'cache: "no-store"' in seg
     for t in ("inbox.html", "mypage.html", "profile.html", "conversation.html"):
         assert "notice_dot" not in TPL(t)                                        # 聞くのはナビの 1 か所だけ

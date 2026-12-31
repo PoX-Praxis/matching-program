@@ -23,7 +23,9 @@
   .input-row button {
     padding: 8px 20px; background: var(--accent); color: var(--on-accent);
     border: none; border-radius: 4px; cursor: pointer; align-self: flex-end;
+    min-height: 44px;                    /* 押し直す所（指示書110 §8-13） */
   }
+  .input-row button:disabled { opacity: .6; cursor: wait; }
   #notice { font-size: 13px; margin-top: 6px; color: var(--error-text); }
 </style>
 {% endblock %}
@@ -45,8 +47,10 @@
     <label for="fileInput" style="cursor:pointer;padding:8px 12px;background:var(--surface-2);border:1px solid var(--line-strong);border-radius:4px;display:flex;align-items:center;font-size:18px;white-space:nowrap" title="ファイルを添付">📎</label>
     <input type="file" id="fileInput" style="display:none" accept="image/*,.pdf,.txt,.csv,.zip" onchange="handleFile(event)">
     <textarea id="msgInput" placeholder="メッセージを入力... (Shift+Enterで改行)" onkeydown="handleKey(event)"></textarea>
-    <button onclick="sendMsg()">送信</button>
+    <button id="sendBtn" onclick="sendMsg()">送信</button>
   </div>
+  <!-- 指示書110 §4: 送れたか分からないとき・ログインが切れたときの文（ボタンのすぐ下。読み上げにも伝わる） -->
+  <div id="sendFail" role="alert" hidden></div>
 </div>
 <div id="notice"></div>
 
@@ -81,7 +85,10 @@ async function loadConversation() {
   let res;
   try { res = await fetch(`/api/conversation?me=${encodeURIComponent(myId)}&with=${encodeURIComponent(otherId)}`); }
   catch (e) { noticeOnce(false); return; }
-  if (PoX.handle(res)) { if (_convTimer) clearInterval(_convTimer); noticeOnce(false); return; }   // 401→/login・403→権限表示。ポーリング停止（§4）
+  // 401: 書いている文か添付があれば、ログインに飛ばさずに欄に出す（指示書110 §2）。無ければ今のまま /login へ。
+  // 403→権限表示。どちらもポーリング停止（§4。送れたら、また始める）
+  if (PoX.handle(res, { keep: document.getElementById("sendFail"), hasText: hasDraft })) {
+    if (_convTimer) { clearInterval(_convTimer); _convTimer = null; } noticeOnce(false); return; }
   if (!res.ok) { noticeOnce(false); return; }
   const msgs = await res.json();
 
@@ -123,34 +130,67 @@ async function retractOffer(btn) {
 }
 
 function handleKey(e) {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMsg(); }
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!sending) sendMsg(); }   // 送信中の Enter は送らない
+}
+
+function hasDraft() {
+  return !!(document.getElementById("msgInput").value.trim() || pendingAttachUrl);
+}
+
+/* 指示書110 §4: 1 通ごとの鍵。画面の中だけに持つ（端末・URL に残さない）。押し直しは同じ鍵で送る。
+   文・添付・宛先が変われば、新しい鍵（別のメッセージ）。サーバーは同じ送り手・同じ鍵を 1 通だけにする */
+let sending = false;
+let sendKey = null, sendKeyFor = null;
+function newKey() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  const a = new Uint8Array(16); crypto.getRandomValues(a);
+  return Array.from(a, b => b.toString(16).padStart(2, "0")).join("");
+}
+function keyFor(to, body, attach) {
+  const sig = JSON.stringify([to, body, attach || ""]);
+  if (sig !== sendKeyFor) { sendKey = newKey(); sendKeyFor = sig; }
+  return sendKey;
 }
 
 async function sendMsg() {
+  if (sending) return;
   const input = document.getElementById("msgInput");
+  const btn = document.getElementById("sendBtn");
+  const fail = document.getElementById("sendFail");
   const body = input.value.trim();
   if (!body && !pendingAttachUrl) return;
   if (!otherId) return;
-  const sid = await PoX.me();                        // 同一性はセッション（指示書26）
-  if (!sid) { PoX.loginRedirect(); return; }
-
-  const payload = { to_id: otherId, body: body || "" };  // from_id はサーバーがセッションから取る
-  if (pendingAttachUrl) { payload.attachment_url = pendingAttachUrl; }
-
-  const res = await fetch("/messages", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (PoX.handle(res, { on403: m => { document.getElementById("notice").textContent = m; } })) return;
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    document.getElementById("notice").textContent = "エラー: " + JSON.stringify(data);
-    return;
-  }
-  input.value = ""; if (pendingAttachUrl) clearAttach();
-  await loadConversation();
-  const box = document.getElementById("chatBox");
-  box.scrollTop = box.scrollHeight;
+  sending = true;
+  btn.disabled = true; btn.textContent = PoX.T.msg_sending;
+  const done = () => { sending = false; btn.disabled = false; btn.textContent = "送信"; };
+  try {
+    const sid = await PoX.beforeSend(fail, myId);       // 同一性はセッション（指示書26）。切れていても飛ばさない（§2）
+    if (!sid) return;
+    const payload = { to_id: otherId, body: body || "",    // from_id はサーバーがセッションから取る
+                      client_key: keyFor(otherId, body, pendingAttachUrl) };
+    if (pendingAttachUrl) { payload.attachment_url = pendingAttachUrl; }
+    let res;
+    try {
+      res = await fetch("/messages", { method: "POST", headers: { "Content-Type": "application/json" },
+                                       body: JSON.stringify(payload) });
+    } catch (e) {
+      PoX.fail(fail, PoX.T.msg_unknown); return;           // 文と添付は残す。押し直しても二重に届かない
+    }
+    if (res.status === 401) { PoX.handle(res, { keep: fail }); return; }
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      const why = data && (data.message || (typeof data.error === "string" ? data.error : ""));
+      PoX.fail(fail, why || PoX.T.msg_unknown);            // サーバーの理由の文（形の崩れた返事なら、分からないと出す）
+      return;
+    }
+    PoX.clearFail(fail);
+    input.value = ""; if (pendingAttachUrl) clearAttach();
+    sendKey = null; sendKeyFor = null;
+    if (!_convTimer) _convTimer = setInterval(loadConversation, 5000);
+    await loadConversation();
+    const box = document.getElementById("chatBox");
+    box.scrollTop = box.scrollHeight;
+  } finally { done(); }
 }
 
 /* ── 添付ファイル ── */
@@ -162,7 +202,7 @@ async function handleFile(e) {
   const fd = new FormData();
   fd.append("file", file);
   const res = await fetch("/api/upload", { method: "POST", body: fd });
-  if (PoX.handle(res)) return;
+  if (PoX.handle(res, { keep: document.getElementById("sendFail"), hasText: hasDraft })) return;   // 指示書110 §2
   if (!res.ok) { alert("アップロード失敗"); return; }
   const data = await res.json();
   pendingAttachUrl = data.url;

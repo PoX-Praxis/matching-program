@@ -116,7 +116,8 @@ def test_t435b_register_single_consent():
     confirm = src[src.index("# 登録時の同意は 1 つ"):src.index("if new_handle:", src.index("# 登録時の同意は 1 つ"))]
     assert "_record_policy_consent(pid0, catch_up=False)" in confirm               # 登録の確定で版を記録する
     # 照合の計算（PC に送るジョブ）より先に記録する（指示書103 §2-3）
-    body = src[src.index("def confirm_draft("):src.index("def ", src.index("def confirm_draft(") + 10)]
+    # 指示書110 §3: 確定の中身は鍵の中の _confirm_draft_locked に移した（同じ下書きの確定は 1 回だけ）
+    body = src[src.index("def _confirm_draft_locked("):src.index("def ", src.index("def _confirm_draft_locked(") + 10)]
     assert body.index("_record_policy_consent(pid0") < body.index("_ingest_v4_from_flat(")
 
 

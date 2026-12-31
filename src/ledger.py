@@ -485,6 +485,28 @@ def decline_request(me: str, other: str, db_path: str = "pox.db", block: bool = 
         return done
 
 
+def redecline(me: str, other: str, db_path: str = "pox.db", block: bool = False):
+    """指示書110 §5: 見送る申請が無いときに、なぜ無いかを見る（返事が届かずに押し直したとき）。二人の鍵の中で行う。
+    - "declined": me が other の申請を見送っていて、まだ効いている（前の見送りが届いていた）。block=True なら「今後は受けない」も
+      （いま自分が見送った後なので、選べるかを見直さない。decline_request と同じ）
+    - "connected": もうつながっている ／ "gone": 取り下げられた・もう終わっている
+    何も書き換えない（受けないの印のほかは）。見送られた相手の画面・返事は変えない（受けないの有無も、この返事も、相手には届かない）"""
+    with pair_lock(me, other, db_path):
+        if _active_established(me, other, db_path=db_path):
+            return "connected"
+        with _connect(db_path) as con:
+            rows = con.execute(
+                "SELECT from_subject, to_subject, responded_at FROM connection_requests WHERE status='declined' "
+                "AND from_subject=%s AND to_subject=%s ORDER BY responded_at DESC", (other, me)).fetchall()
+        if not _effective_declines(rows[:1], db_path=db_path):
+            return "gone"
+        if block:                                      # すでに受けないにしていれば、日時も変えない
+            with _connect(db_path) as con:
+                con.execute("INSERT INTO connection_marks (subject_id, other_id, kind, created_at) VALUES (%s,%s,%s,%s) "
+                            "ON CONFLICT (subject_id, other_id, kind) DO NOTHING", (me, other, MARK_BLOCKED, _now()))
+        return "declined"
+
+
 def declined_between(a: str, b: str, db_path: str = "pox.db"):
     """a と b の間で、まだ効いている見送り（最新のもの）。{"from"（申し出た側）, "to"（見送った側）, "at"} か None。"""
     with _connect(db_path) as con:
